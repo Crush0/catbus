@@ -335,3 +335,11 @@
   - `static/ui_metrics.js`
   - `static/graphql.json`（GraphQL 操作表）、`static/transaction_l1.json`
   - 调用这些 JS 的 Python：`utils/castle_token.py`、`utils/ui_metrics.py`
+
+### dewu — DewuApis
+
+- **来源**：本机私有的 `DewuApis` Python 工程（得物 App 6.4.5 / Android），角色等同 Spider_XHS 之于 xhs；来源路径、接口清单、签名公式与风控红线记录在 [`src/platforms/dewu/UPSTREAM`](../src/platforms/dewu/UPSTREAM)。TypeScript 实现在 `src/platforms/dewu/app/`，默认端 `app`（得物没有 web 端）；不在运行时调用 Python。
+- **签名（纯 crypto，零 native / 零 JS 资产）**：`dewu_utils/sign.py`（newSign POST/GET/form 三形态 + mobile AES 加盐 + sign594 尾常量）对应 `app/sign.ts`；`dewu_utils/ltk.py`（40×40 系数矩阵 + N64 + b62）对应 `app/ltk.ts`；`dewu_utils/dhw.py`（SM4 型 32 轮变体 + nibble 插 '0'）对应 `app/dhw.ts`。常量表（`ci-transform-matrix.json`、`ci-z1-c40.json`、`cm-sbox.json`）在 `static/dewu/`，自上游 assets 复制。
+- **会话材料**：`dewu_utils/session.py`（uuid / sz_sk / a16 / ks / blk128 / tbl16，设备一次导出）对应 `app/client.ts` 的 `loadSession` + `app/profile.ts` 的 `auth import`（材料进凭证 `device`，JWT 进 `scopes.main.tokens`）；风控头 sks/skc/skt/adi/stoken 不存不发。
+- **请求头装配**：`dewu_utils/headers.py`（27 项）、`params.py`（query/body 注入）对应 `app/client.ts`；接口面 `apis/dewu_apis.py`（18 个方法）对应 `app/api.ts`——`ice_shopping` 暴露为 `feed list`，其余是冷启动配置 / 资源 / 上报类（AGENTS 4.12 不暴露）或登录链材料（`send_captcha`、`union_login` 用于 `auth login`；游客注册设备依赖，不做）。
+- **离线验证**：`scripts/golden/dewu/gen.py` 用上游 Python 作 oracle 生成合成真值（不含设备数据）到 `tests/golden/dewu/`，请求与命令测试在 `tests/dewu.test.ts`；真实 wire 语料（`assets/wire-pairs.json` 等 18 条）的逐字节对拍在同一测试里，本机有 `DEWUAPIS_HOME` 时运行、CI 跳过。

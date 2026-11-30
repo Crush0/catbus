@@ -1,0 +1,30 @@
+# 得物（app 端）
+
+| | |
+|---|---|
+| id / 别名 | `dewu`（`dw`） · 端：app（得物没有 web 端，`-e web` 报 NOT_IMPLEMENTED） |
+| `item` 是 | 商品 |
+| 登录 | 读取大部分免登录（游客）；短信登录 `catbus dewu auth login --phone <手机号>`，签名材料 `catbus dewu auth import <session-live.json>`（设备一次导出的会话材料，JWT exp ≈ 1 年） |
+
+## 能做
+
+- 首页商品流：`feed list`（`--limit` / `--cursor` 翻页，游标是服务端 lastId）
+- 用户资料（当前登录用户）：`user get` me（登录态；游客 AUTH_REQUIRED；别人的主页接口未拆。2026-12-03 活体仍被 460 拦：同身份 feed 通而它不通，疑似要风险头家族，冷却后复核）
+
+## 做不到
+
+- `item get` / `item search` 规划中（上游没有商品详情接口；只有搜索 AB 实验配置接口）
+- 点赞、收藏、评论、私信、发布：上游没有，未注册
+- 游客注册：设备依赖，不做
+
+## 参数
+
+- 登录态（auth 命令）：`auth login --phone <手机号>` 发短信验证码，非交互时再单独执行 `auth login --code <验证码>`（10 分钟内，`-a` 与第一步相同；不要重复带 `--phone` 发码）；`auth import <session-live.json>` 导入设备一次导出的会话材料，`auth status` / `auth list` / `auth use` / `auth logout` 管理账号。
+- `feed list` 没有 `--kind` 之外的筛选（只有推荐流）。
+- `auth import` 的文件是 frida 一轮导出的 `session-live.json`：JWT、sz_sk（92 串）、uuid、ltk 的 a16、dhw 的 ks/blk128/tbl16。材料不全时自动跳过 ltk/dhw 头，部分接口仍通。与账号现有设备 uuid 相同时合并、不覆盖有效登录；uuid 不同且会丢掉登录时报 `USAGE`，换一个 `-a`。
+
+## 坑
+
+- **风控红线**：文件里的风控头（sks/skc/skt/adi/stoken）导入时被丢弃——活会话绑定，跨会话复用触发 460；连发间隔 ≥1.2 秒（翻页 1.5 秒）；`485` = 滑块，交互终端给出指引页，用户在得物 App 里完成后自动重发；非交互报 `RISK_CONTROL`。
+- **条目字段映射保守**：商品流有 IP 风控（460），响应字段没有对拍真值，取不到的字段为 null，精确字段用 `--raw`。
+- 会话材料文件含设备凭证（0600 权限由 core 保证），不要分享或提交。

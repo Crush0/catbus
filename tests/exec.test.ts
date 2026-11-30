@@ -211,7 +211,7 @@ describe('exec 与 dispatch.runPlatform 保持同步', () => {
   it('runPlatform 里按命令名做的特殊处理只有已知的这几处', () => {
     // 新增 `key === '...'` 分支时，想一想界面（exec.ts）要不要同样处理，再更新这里
     const special = [...afterValidate.matchAll(/key === '([a-z]+ [a-z]+)'/g)].map((m) => m[1]!)
-    expect(special).toEqual(['auth login', 'auth login', 'auth login'])
+    expect(special).toEqual(['auth login', 'auth login', 'auth import', 'auth login'])
   })
 
   it('splitCursor 两边是同一个函数', async () => {

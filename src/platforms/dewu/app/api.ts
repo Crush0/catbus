@@ -1,0 +1,235 @@
+import type { Scalar } from '../../../core/py.js'
+import * as rand from '../../../core/rand.js'
+import { formSign, mobileCipher, type QueryInput } from './sign.js'
+import { APP_HOST, IPV4_HOST, M_HOST, type DewuClient } from './client.js'
+
+/**
+ * 得物接口面（上游：DewuApis/apis/dewu_apis.py，一个方法一个接口，字段与顺序照抄 wire 真值）。
+ * 返回平台原始 JSON；业务码检查在 client.send 里。
+ *
+ * 与命令的关系（AGENTS 4.12：埋点 / 系统配置 / 弹窗合规类不暴露为命令）：
+ * - iceShopping → `feed list`（首页商品流）；
+ * - sendCaptcha / unionLogin / getVisitorUserId 是登录链材料：前两个用于 auth login；
+ *   getVisitorUserId（游客注册）设备依赖，不做，只保留为签名管线的对拍入口；
+ * - 其余为 App 冷启动的配置 / 资源 / 上报接口，不暴露为命令（见 docs/upstream-map.md）。
+ */
+
+// ice/shopping 的 abTest 默认值（bw-wire-pairs.json 逐字节照抄，2026-11 实抓）
+export const DEFAULT_AB_TEST = [
+  { name: 'Commodity_subject', value: '2' },
+  { name: 'Commodity_chuanda', value: '1' },
+  { name: 'V4925_feeds_banner', value: '0' },
+  { name: 'v585_jgw_notice', value: '3' },
+  { name: '571_IP_homepage_upgrade', value: '3' },
+  { name: '572_IP_series_upgrade', value: '0' },
+  { name: '572_IP_default_tab_test', value: '2' },
+  { name: '573_IP_series_click_upgrade', value: '1' },
+  { name: '578_IP_series_source_upgrade', value: '1' },
+  { name: '574_Brand_qianghua', value: '5' },
+  { name: 'v597_independent_product', value: '1' },
+  { name: 'v597_loss_middle_module', value: '1' },
+  { name: 'v597_newbie_one_two_adv', value: '1' },
+  { name: '602_AI_switch', value: '0' },
+]
+
+// ice/shopping 的 extMap 默认值（字段与顺序照抄；lastVisitTime 每次现取）
+export function defaultExtMap(now: number): Record<string, unknown> {
+  return {
+    goodAdvCount: 0,
+    couponPositionType: '1',
+    freqConfigList: '',
+    cycleMaterialId: '0',
+    materialId: '0',
+    abOffLine: 'ice_index_575',
+    bigScreenFlag: '0',
+    isPreFetch630: '0',
+    '553-HomeTopTest': '1',
+    need_ceiling: '0',
+    fids: '1620644616,1632309763,1671578583,1689115392,1682504138,1619674200',
+    lastVisitTime: now,
+  }
+}
+
+// ------------------------------------------------------------ GET 类
+
+/** 登录节点信息。GET，无 query（仅 newSign）。 */
+export const loginNodeInfo = (c: DewuClient) => c.get('/hacking-growth-app/v1/common/login-node-info')
+
+/** 轻互动图标。GET，无 query（仅 newSign）。 */
+export const lightIconGet = (c: DewuClient) => c.get('/sns-light/v1/light-icon/get')
+
+/** 客户端配置。GET，query: scenes。 */
+export const clientConf = (c: DewuClient, scenes: Scalar = 0) => c.get('/sns-conf/v1/config/client-conf', [['scenes', scenes]])
+
+/** 启动初始化（m.dewu.com）。GET，query: webUserAgent/ipvx/isNewInstall。 */
+export const clientInit = (c: DewuClient, webUserAgent = '', ipvx = '', isNewInstall: Scalar = 0) =>
+  c.get('/client/init', [['webUserAgent', webUserAgent], ['ipvx', ipvx], ['isNewInstall', isNewInstall]], M_HOST)
+
+/** 业务初始化（AB 开关上报）。GET，query: ab 开关键值对（wire 实抓默认三条）。 */
+export const bizInit = (c: DewuClient, flags: Record<string, Scalar> = { abAIProfile: 1, abIdeaEntry592: 1, abAiTryonAlbumV598: 1 }) =>
+  c.get('/sns-conf/v1/common/client/biz-init', Object.entries(flags).map(([k, v]) => [k, String(v)] as [string, string]))
+
+/**
+ * 隐私政策公告。POST 但 newSign 走 GET/query 族（wire 2026-11-29 实抓：
+ * POST .../privacy-policy-notice?newSign=<32hex>，空 body），canonical timestamp 与头同值。
+ */
+export const privacyPolicyNotice = (c: DewuClient) => c.postForm('/hacking-growth-app/v1/common/dynamic/privacy-policy-notice', [])
+
+/** 鉴别社区公告。GET，无 query（仅 newSign）。 */
+export const discoveryNotice = (c: DewuClient) => c.get('/identify-discovery/v1/discovery/notice')
+
+/** 游客态用户配置查询。GET，query: configId。 */
+export const userConfigVisitorQuery = (c: DewuClient, configId: Scalar = 2) =>
+  c.get('/api/v1/app/userConfig-biz/app/userConfigApi/visitor/query', [['configId', configId]])
+
+/** 路由表版本信息。GET，query: routerVersion。 */
+export const appRouterInfo = (c: DewuClient, routerVersion: Scalar = 725) =>
+  c.get('/hacking-growth-app/v1/common/app-router/info', [['routerVersion', routerVersion]])
+
+/** 搜索 AB 实验结果。GET，query: scene。 */
+export const searchAbResult = (c: DewuClient, scene = 'photo_search') =>
+  c.get('/api/v1/app/search/ice/search/ab/result', [['scene', scene]])
+
+/** 离线资源包信息。GET，query: ts（13 位 ms，缺省现取）。 */
+export const offlineResourceGet = (c: DewuClient, ts?: number) =>
+  c.get('/api/v1/app/wireless-platform/offline-resource/get', [['ts', ts ?? rand.now()]])
+
+/** 出口 IP 查询（ipv4.dewu.com 根路径，仅 newSign）。 */
+export const ipv4 = (c: DewuClient) => c.get('/', [], IPV4_HOST)
+
+// ------------------------------------------------------------ POST 类
+
+export interface IceShoppingOptions {
+  limit?: number
+  lastId?: string
+  lastBrandingId?: string
+  homeVersion?: number
+  customerState?: number
+  newbieType?: number
+  activeStatus?: number
+  isHideModel?: boolean
+  refreshFlag?: boolean
+  abTest?: { name: string; value: string }[]
+  extMap?: Record<string, unknown>
+  loginToken?: string
+  /** 追加进 extInfo 的字段（照上游 **ext_info）。 */
+  extInfo?: Record<string, unknown>
+}
+
+/** 首页商品流（核心接口，分页 + abTest）。body 字段与顺序照抄 bw-wire-pairs.json。 */
+export async function iceShopping(c: DewuClient, opts: IceShoppingOptions = {}): Promise<any> {
+  const limit = opts.limit ?? 20
+  const body: Record<string, unknown> = {
+    abTest: opts.abTest ?? DEFAULT_AB_TEST,
+    activeStatus: opts.activeStatus ?? 0,
+    customerState: opts.customerState ?? 2,
+    extInfo: { lastRecNum: String(limit), lastVideoPos: '[]', lastAILabelPos: '[]', ...(opts.extInfo ?? {}) },
+    extMap: opts.extMap ?? defaultExtMap(rand.now()),
+    homeVersion: opts.homeVersion ?? 1,
+    isHideModel: opts.isHideModel ?? false,
+    lastBrandingId: opts.lastBrandingId ?? '931',
+    lastId: String(opts.lastId ?? '1'),
+    limit,
+    loginToken: opts.loginToken ?? c.session.duloginToken,
+    newbieType: opts.newbieType ?? 2,
+    platform: 'android',
+    refreshFlag: opts.refreshFlag ?? false,
+    timestamp: String(rand.now()),
+    v: '6.4.5',
+  }
+  return c.postJson('/api/v1/app/index/ice/shopping', body)
+}
+
+/** 无线资源配置（动态化容器下发）。body 照抄 bw-wire-pairs.json。 */
+export function resourceList(c: DewuClient, appType = 'dewu_hawk', appVersion = '6.4.5', minBaseVersion = '1.36.0'): Promise<any> {
+  const body = {
+    appType,
+    appVersion,
+    deviceId: c.session.uuid,
+    loginToken: c.session.duloginToken,
+    minBaseVersion,
+    platform: 'android',
+    timestamp: String(rand.now()),
+    v: '6.4.5',
+  }
+  return c.postJson('/api/v1/app/wireless-resource-console/client/resourceList', body)
+}
+
+/** DNPS 规则匹配（弹窗/营销规则）。body 照抄 bw-wire-pairs.json。 */
+export function dnpsRuleMatch(c: DewuClient, ruleId: Scalar = 798, sceneType: Scalar = 1): Promise<any> {
+  const body = {
+    loginToken: c.session.duloginToken,
+    platform: 'android',
+    ruleId,
+    sceneType,
+    timestamp: String(rand.now()),
+    v: '6.4.5',
+  }
+  return c.postJson('/api/v1/app/dnps/v1/rule/match', body)
+}
+
+// ------------------------------------------------------------ 登录链
+
+/** 游客注册：换取游客 userId 与 X-Auth-Token（JWT）。POST JSON，无凭证头（设备依赖，catbus 不做）。 */
+export function getVisitorUserId(c: DewuClient): Promise<any> {
+  const body = {
+    loginToken: c.session.duloginToken,
+    platform: 'android',
+    timestamp: String(rand.now()),
+    v: '6.4.5',
+  }
+  return c.postJson('/api/v1/app/user_core/users/getVisitorUserId', body)
+}
+
+export interface SendCaptchaOptions {
+  mobile?: string
+  mobileParam?: string
+  msgType?: number
+  typeId?: number
+  riskTypeId?: number
+  countryCode?: string
+}
+
+/**
+ * 发短信验证码。POST form + query newSign；mobile = AES 加盐（不是 MD5），
+ * sign = md5(canonical + 尾常量)（签名 map 不含 msgType）。
+ */
+export function sendCaptcha(c: DewuClient, opts: SendCaptchaOptions): Promise<any> {
+  const typeId = String(opts.typeId ?? 1)
+  const riskTypeId = String(opts.riskTypeId ?? 1)
+  const countryCode = opts.countryCode ?? '86'
+  const mobileParam = opts.mobileParam ?? mobileCipher(opts.mobile ?? '')
+  const sign = formSign({ typeId, riskTypeId, mobile: mobileParam, cipherParam: 'mobile', countryCode }, undefined, c.session.uuid)
+  const form: [string, Scalar][] = [
+    ['msgType', opts.msgType ?? 0],
+    ['typeId', typeId],
+    ['riskTypeId', riskTypeId],
+    ['mobile', mobileParam],
+    ['countryCode', countryCode],
+    ['cipherParam', 'mobile'],
+    ['sign', sign],
+  ]
+  // 照上游 send_captcha：头里不带 dhw（导入了会话材料也不带）
+  return c.postForm('/api/v1/app/user/ice/user/sendCaptcha', form, APP_HOST, { dhw: false })
+}
+
+/** 提交验证码登录（unionLogin）。POST JSON；userName 与 sendCaptcha 的 mobile 同一 AES 加盐公式。 */
+export function unionLogin(c: DewuClient, code: string, userName = '', mobile = '', type = 'code', countryCode: Scalar = 86): Promise<any> {
+  const body: Record<string, unknown> = {
+    cipherParam: 'userName',
+    code,
+    countryCode,
+    loginToken: c.session.duloginToken,
+    platform: 'android',
+    timestamp: String(rand.now()),
+    type,
+    userName: userName || mobileCipher(mobile),
+    v: '6.4.5',
+  }
+  return c.postJson('/api/v1/app/user_core/users/unionLogin', body)
+}
+
+export type { QueryInput }
+
+/** 个人主页（biz-aggregate/me/user-index，登录态；App 抓包 2026-12-03）。GET 405，实为无参 POST。 */
+export const userIndex = (c: DewuClient) => c.postJson('/api/v1/app/biz-aggregate/me/user-index', {})

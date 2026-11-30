@@ -1,0 +1,45 @@
+上游: DewuApis（私有工程，不进 references/；本地对拍时用环境变量 DEWUAPIS_HOME 指向其目录）
+
+repo: https://github.com/Crush0/dewuApis（对拍基准；已脱敏——会话材料/设备指纹/手机号实值
+      删除或合成替换）
+role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍基准，
+      一个方法一个接口（apis/dewu_apis.py，18 个方法），签名核心在 dewu_utils/
+      （sign/ltk/dhw/session/headers/params，约 1200 行）。
+
+接口（app.dewu.com 为主，m.dewu.com=client/init，ipv4.dewu.com=出口 IP）:
+  ice_shopping            POST /api/v1/app/index/ice/shopping（首页商品流，→ feed list）
+  user_config_visitor_query GET /api/v1/app/userConfig-biz/app/userConfigApi/visitor/query
+  get_visitor_user_id     POST /api/v1/app/user_core/users/getVisitorUserId（游客注册，设备依赖，不做）
+  send_captcha            POST /api/v1/app/user/ice/user/sendCaptcha（form + query newSign）
+  union_login             POST /api/v1/app/user_core/users/unionLogin
+  login_node_info / light_icon_get / client_conf / client_init / biz_init /
+  privacy_policy_notice / discovery_notice / app_router_info / search_ab_result /
+  offline_resource_get / ipv4 / resource_list / dnps_rule_match
+  （冷启动配置 / 资源 / 上报类，AGENTS 4.12 不暴露为命令；privacy_policy_notice 的
+    newSign 走 GET/query 族，POST 空体——已按上游移植）
+
+签名公式（权威 = 各模块 docstring + DewuApis/README「签名算式汇总」）:
+  newSign  = md5(b64(AES-128-ECB-PKCS7(b'd245a0ba8d678a61')(canonical)))
+             canonical(POST) = (body − newSign) ∪ {uuid}，ASCII 键序 key+value 直拼
+             canonical(GET)  = (query − newSign) ∪ {loginToken:'', platform, timestamp, uuid, v}
+             form(sign594)   = md5(form594 canonical + '3542e676b4c80983f6131cdfe577ac9b')
+  mobile   = hex(AES-128-ECB(b'mobile0123456789')(手机号)) + '_1'（PKCS7；不是 MD5）
+  ltk(41)  = TRN(40) + z1[TRN[0:12]]；TRN = 40×40 系数矩阵 × CAT（b62 拼接），
+             N64 = md5(model+str(ts))[8:16] 大端；表在 static/dewu/
+  dhw(52)  = SM4 型 32 轮变体（cm-sbox.json 自定义 S 盒）+ CBC + XOR + nibble 插'0'，
+             会话材料 ks/blk128/tbl16（session-live.json 导入）
+  常量表: static/dewu/{ci-transform-matrix,ci-z1-c40,cm-sbox}.json（自 DewuApis/assets/ 复制）
+
+上游测试基准: python3 -m tests.test_duipai（wire 18 条逐字节 + sign594 oracle 15/15
+  + mobile 7/7 + ltk 1023/1024）；catbus 侧对拍见 tests/dewu.test.ts：
+  - 合成真值（scripts/golden/dewu/gen.py 用上游 Python 生成）进公开仓库；
+  - 真实 wire 语料（assets/wire-pairs.json 等）只在本机（有 DEWUAPIS_HOME）对拍，
+    CI 跳过——语料里含设备 uuid / JWT / 会话材料，不进公开仓库。
+
+风控红线（上游 headers.py 注释 + 线上实测）:
+  - 风控头 sks/skc/skt/adi/stoken 活会话绑定，跨会话复用触发 460——不发、不存；
+  - 连发间隔 ≥1.2 秒（460 抖动）；485 = 滑块，人工兜底见 app/slider-manual.ts（协议拆解
+    dewu-slider-protocol.md，2026-11-30）；
+  - dhw 是部分 POST 的强校验项，会话材料缺失时自动跳过（与上游一致）。
+
+上游不改（只读）。若发现上游签名公式问题，回报而不改上游。

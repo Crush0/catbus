@@ -1,0 +1,153 @@
+[
+ {
+  "query": {},
+  "ts": "1795794662650",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "b12197019f89ff9f54cc1181e08d6942",
+  "canonical": "loginTokenplatformandroidtimestamp1795794662650uuidf13a7c2e9b04d5a8v6.4.5",
+  "b64": "knGGXR0bR7LQn4eRCvJsdZ4D96wrRcYi2zPWWxLMOs2xeKezeL7Nug53wPiBmgB28YMJ+CwLHpiZMj48VZhaP+eqs2FpswYh2gc7uSiJph0="
+ },
+ {
+  "query": {
+   "scenes": "0"
+  },
+  "ts": "1795794679035",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "0e387e3aad335d1f6422b32748e9544e",
+  "canonical": "loginTokenplatformandroidscenes0timestamp1795794679035uuidf13a7c2e9b04d5a8v6.4.5",
+  "b64": "knGGXR0bR7LQn4eRCvJsdQPzsVn9S2C1F71w7k/B3PzN55bYZNHSS2uCNhDZekG1Sz3oQ5pBI+qXhTUzg+2JzniTOPb0wNF55jZFkHpoxiMyDwto9jibBSjAgfR9FwV3"
+ },
+ {
+  "query": {
+   "webUserAgent": "",
+   "ipvx": "",
+   "isNewInstall": "0"
+  },
+  "ts": "1795794679170",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "345fb4dc4ff9c173401cbd40a0a574f6",
+  "canonical": "ipvxisNewInstall0loginTokenplatformandroidtimestamp1795794679170uuidf13a7c2e9b04d5a8v6.4.5webUserAgent",
+  "b64": "p3Pqy60TZRpDB9/A9SsnaEJxbqhLC0tue9ffGCQCF2fz6IjnYoXwLrfRZrZoaT+Famp66kCt3qUbR9Q6+69wztQfXDg0Ze1RTk5y4GjcM81Yh/Xfg7umoYDasVA2fOz6MKz+AolYAfZbRCmONoplgA=="
+ },
+ {
+  "query": {
+   "abAIProfile": "1",
+   "abIdeaEntry592": "1",
+   "abAiTryonAlbumV598": "1"
+  },
+  "ts": "1795794679208",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "85eb48b000828626981094d14b1119e9",
+  "canonical": "abAIProfile1abAiTryonAlbumV5981abIdeaEntry5921loginTokenplatformandroidtimestamp1795794679208uuidf13a7c2e9b04d5a8v6.4.5",
+  "b64": "fZ9qkuvl9EnkHvC6RBG/1LTITPc7xES4mqGotXlyCRHNFPmtdGOsIuRiQpMcFNujfhnpaAtP63RdcHXPV0vq28Jntz60oI7gHzHYBWPc221iZEovkaZrGgLENySre8I/8kuhHTQ75pCE6OPNhnE8xdR0hNOp+YO/YRfNDWtGNUQ="
+ },
+ {
+  "query": {
+   "configId": "2"
+  },
+  "ts": "1795794679673",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "ecf0a8e3d32a4171346618846218af2c",
+  "canonical": "configId2loginTokenplatformandroidtimestamp1795794679673uuidf13a7c2e9b04d5a8v6.4.5",
+  "b64": "53UIkyCaOFZo1yx5/isWpV4tOKpN3XAwhhC0Cg2LYGY+UOwtWHNnBvmvv96Kze1QboDCJSPMVrdNmSkafwjAL0q0cj+lTSld4cTMuBJQktUgcC5nxtQ8XMr58ZrAGi9u"
+ },
+ {
+  "query": {
+   "routerVersion": "725"
+  },
+  "ts": "1795794679535",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "eca546ab2ba73f9c721f62a6cb1e7603",
+  "canonical": "loginTokenplatformandroidrouterVersion725timestamp1795794679535uuidf13a7c2e9b04d5a8v6.4.5",
+  "b64": "knGGXR0bR7LQn4eRCvJsdYgYdJOA87lB9pdSj5LyZPohtC86XLUNtxccRacBmeGaLXZn0DqMSQffrUzuZv5kLvGDCfgsCx6YmTI+PFWYWj/nqrNhabMGIdoHO7koiaYd"
+ },
+ {
+  "query": {
+   "scene": "photo_search"
+  },
+  "ts": "1795794679912",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "a678dd627d7578e15dc27c26dbcb05c0",
+  "canonical": "loginTokenplatformandroidscenephoto_searchtimestamp1795794679912uuidf13a7c2e9b04d5a8v6.4.5",
+  "b64": "knGGXR0bR7LQn4eRCvJsdZjnYv23rLcVIdn8b0oiUHlANC1F0x9YJKkQLknKzfV0Gd31czzJXQkLAhOtn0DGhtQfXDg0Ze1RTk5y4GjcM82A8qXJK1BkpVIWtkoM59wA"
+ },
+ {
+  "query": {
+   "ts": "1795794667053"
+  },
+  "ts": "1795794682718",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "7a971326b6fdfb8aa7b0801f71858b06",
+  "canonical": "loginTokenplatformandroidtimestamp1795794682718ts1795794667053uuidf13a7c2e9b04d5a8v6.4.5",
+  "b64": "knGGXR0bR7LQn4eRCvJsdZ4D96wrRcYi2zPWWxLMOs2/MVNTVafKunixarzAbv2+YEPCmxN8ZdLbGh79fI9Ax1MNB38hXoV3zSsLB/CpJLKmWGgBddJBVYGSKOYDGlSl"
+ },
+ {
+  "query": {
+   "zLast": "zz",
+   "aFirst": "",
+   "mid": "hello world"
+  },
+  "ts": "1795824500001",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "464e9749085192c7ac8302ef0168e495",
+  "canonical": "aFirstloginTokenmidhello worldplatformandroidtimestamp1795824500001uuidf13a7c2e9b04d5a8v6.4.5zLastzz",
+  "b64": "Fnbp+9jcg1BRbVo5p/dWYmmJ0l/PijdlGW80lG1LwJtBBsZ+HTsyYDztQvJwbVnTOMP+zk2BPGFDf70YNNlRuwQhrSuX7eHICmueSYSWp/PjPfKC6n0PXDDahNsqxQeIFkjmdG9rMARTDioQh044zQ=="
+ },
+ {
+  "query": {
+   "keyword": "球鞋",
+   "limit": "20",
+   "sort": "general"
+  },
+  "ts": "1795824500002",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "252fa53aa86f571b2ba1a2cf9f18cdf5",
+  "canonical": "keyword球鞋limit20loginTokenplatformandroidsortgeneraltimestamp1795824500002uuidf13a7c2e9b04d5a8v6.4.5",
+  "b64": "EsfU/y92AffBWXFqQ/vGAO4b5/y+yYKr5fe0rjDgi76cR+B98nnjZvtg6Do0G3tKOsl/2HwpIwg6Q5N45KP2bWR5xna2fsGgS0tjfSladaxTDQd/IV6Fd80rCwfwqSSyplhoAXXSQVWBkijmAxpUpQ=="
+ },
+ {
+  "query": {
+   "v": "6.4.5",
+   "platform": "android",
+   "loginToken": ""
+  },
+  "ts": "1795824500003",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "5f9485a20810d5a258c2f4c1f9a71797",
+  "canonical": "loginTokenplatformandroidtimestamp1795824500003uuidf13a7c2e9b04d5a8v6.4.5",
+  "b64": "knGGXR0bR7LQn4eRCvJsdZ4D96wrRcYi2zPWWxLMOs0gWKRY0gMtKTGPo05jUjc98YMJ+CwLHpiZMj48VZhaP+eqs2FpswYh2gc7uSiJph0="
+ },
+ {
+  "query": {
+   "ts": "0"
+  },
+  "ts": "1795824500004",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "2c5dde6a74ce1d837dd2dcc785bd8fe7",
+  "canonical": "loginTokenplatformandroidtimestamp1795824500004ts0uuidf13a7c2e9b04d5a8v6.4.5",
+  "b64": "knGGXR0bR7LQn4eRCvJsdZ4D96wrRcYi2zPWWxLMOs0ctZSckDKHvWeLmAuDEZUwUhQ/4D4eUVELGCv/z9WkjBOGrFGRO7bz201phqnTydo="
+ },
+ {
+  "query": {
+   "q": "a=b&c=d",
+   "empty": ""
+  },
+  "ts": "1795824500005",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "beaff5e9a61b3c436d2d2c9a73d71a08",
+  "canonical": "emptyloginTokenplatformandroidqa=b&c=dtimestamp1795824500005uuidf13a7c2e9b04d5a8v6.4.5",
+  "b64": "YXBpPWxHmBt758HVQp2cAeM30bHCV/RhD+TYKqa4qdaSseh3+zIhQOFaW1sAomEdl+bE9mn3lWtXEtQcBZ2doq6I/fzUwGM/1AeYjAJv6aa6+Rp0MCUDDRX0OZqpVvVf"
+ },
+ {
+  "query": {
+   "page": "1",
+   "size": "40",
+   "type": "goods"
+  },
+  "ts": "1795824500006",
+  "uuid": "f13a7c2e9b04d5a8",
+  "newSign": "221d46d6079775e33ce332e99112d813",
+  "canonical": "loginTokenpage1platformandroidsize40timestamp1795824500006typegoodsuuidf13a7c2e9b04d5a8v6.4.5",
+  "b64": "9eYJLi59yaT+IKuxH/emBeAFQUDgOnZUw+l9HDNQssm+imrdiqTShL0QcBBN/ztxRoXsDnQnO+CfcLQOfOgriP2iU+b8Po+xtOIN/IwJx9EAnPH0vCNAUzhhyoznNlRu"
+ }
+]
