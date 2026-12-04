@@ -1,4 +1,4 @@
-import { filter } from '../../core/options.js'
+import { filter, CATEGORY, PRODUCT } from '../../core/options.js'
 import { definePlatform, handlers } from '../../core/registry.js'
 import { z } from 'zod'
 /**
@@ -67,9 +67,10 @@ export default definePlatform({
         'item search': impl('full', 'itemSearch', {
           summary: '搜索商品',
           paged: true,
-          note: 'entry/search/list 走本机签名桥代发（同 item get）。筛选贴合 App：品牌（id 或名称，名称按筛选面板解析）、尺码、价格区间（元）、服务；销量 / 新品等其余排序接口语义未实测，未暴露。筛选取值见 item categories',
+          note: 'entry/search/list 走本机签名桥代发（同 item get）。筛选贴合 App：品牌（id 或名称，名称按筛选面板解析）、尺码、价格区间（元）、服务、分类（frontCategoryId）；销量 / 新品等其余排序接口语义未实测，未暴露。筛选取值见 item categories',
           options: {
             sort: filter.sort('general', 'price_asc', 'price_desc'),
+            category: CATEGORY,
             brand: z.string().optional().describe('品牌（id 或名称；取值见 item categories）'),
             size: z.string().optional().describe('尺码，如 42、36.5（取值见 item categories）'),
             'price-min': z.number().nonnegative().optional().describe('价格下限（元）'),
@@ -78,11 +79,33 @@ export default definePlatform({
           },
         }),
         'item categories': impl('full', 'itemCategories', {
-          summary: '搜索筛选面板（品牌 / 尺码 / 服务 / 价格区间）',
+          summary: '搜索筛选面板（品牌 / 尺码 / 服务 / 价格区间 / 分类）',
           args: [{ name: 'keyword', optional: true, summary: '搜索词（面板随关键词变化，空时只有价格区间）' }],
-          note: 'entry/search/screen 走桥代发。输出 Category[]：id 是筛选取值（--brand / --size / --service / 价格区间的 value），parent_id 是面板（brandId / property / service / price / frontCategoryId）；cpv 组（季节 / 主色等属性筛选）取值是平台内部属性 id，不复用为命令取值，不输出',
+          note: 'entry/search/screen 走桥代发。输出 Category[]：id 是筛选取值（--brand / --size / --service / --category / 价格区间的 value），parent_id 是面板（brandId / property / service / price / frontCategoryId）；cpv 组（季节 / 主色等属性筛选）取值是平台内部属性 id，不复用为命令取值，不输出',
         }),
-        'item related': 'none',
+        'item related': impl('full', 'itemRelated', {
+          summary: '相似商品 / 同款推荐',
+          args: [{ name: 'item', summary: '商品 id（spuId）或商品页链接' }],
+          output: 'Item[]',
+          auth: 'optional',
+          note: 'similar-spu-list 走桥代发（同 item get）；商品详情页底部「相似商品推荐」',
+        }),
+        'user followers': impl('full', 'userFollowers', {
+          summary: '用户的粉丝列表',
+          note: 'sns-user-biz fans-list，纯 Node 直发（实测无风控）；<user> 是 userId 或用户主页链接，省略时为当前账号（me）',
+        }),
+        'user following': impl('full', 'userFollowing', {
+          summary: '用户的关注列表',
+          note: 'sns-user-biz follow-list，纯 Node 直发（实测无风控）；<user> 是 userId 或用户主页链接，省略时为当前账号（me）',
+        }),
+        'keyword suggest': impl('full', 'keywordSuggest', {
+          summary: '搜索联想词',
+          note: 'lexicon v2/suggestion 走桥代发（AGENTS 5.12）；联想词没有热度数据，heat 为 null',
+        }),
+        'keyword hot': impl('full', 'keywordHot', {
+          summary: '热搜词（得物热榜）',
+          note: 'lexicon v1/rank_words 走桥代发（AGENTS 5.12）；App 搜索页的热榜，heat 为 null',
+        }),
         'item media': 'none',
         'item download': 'none',
         'user get': impl('full', 'userGet', {
@@ -105,9 +128,18 @@ export default definePlatform({
           note: 'sns-rec content-list，纯 Node 直发。实测翻页需要 App 会话态（游标传回服务端报参数不合法），只有第一页；--type video|image 过滤内容形式',
           options: { type: filter.type('video', 'image') },
         }),
+        'post list': impl('full', 'postList', {
+          summary: '用户的帖子列表',
+          args: [{ name: 'user', optional: true, summary: '用户 id 或用户主页链接（省略时为当前账号）' }],
+          output: 'Item[]',
+          auth: 'optional',
+          paged: true,
+          note: 'sns-rec uhomepage/contents，纯 Node 直发（实测无风控）；游标 data.lastId',
+        }),
         'comment list': impl('full', 'commentList', {
-          summary: '帖子评论',
-          note: 'sns-itr content-reply-list，纯 Node 直发；得物的评论挂在帖子上，参数是帖子 id 或帖子链接（商品评价接口未接）。楼中楼在 child.replyList 里预览，楼中楼翻页未接；服务端下发 lastId 作下一页游标，实测多数帖子为空（一页取全）',
+          summary: '评论列表（帖子评论 / 商品评价）',
+          options: { product: PRODUCT },
+          note: '参数是帖子 id 或帖子链接 → 帖子评论（sns-itr content-reply-list，纯 Node）；参数是商品 id 或链接 → 商品评价（sns-rec dp/content/folded-list，纯 Node，App「评价」页签）。纯 ID 默认按帖子处理，加 --product 按商品处理（AGENTS 4.8）。楼中楼在 child.replyList 里预览，楼中楼翻页未接',
         }),
       },
     },

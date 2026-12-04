@@ -49,6 +49,37 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
                          content{contentId,contentFormat(1视频/0图文),feedTitle,cover}},
                          counter{readNum,lightNum}}]}；翻页需 App 会话态（实测 900），只有第一页
 
+2026-12-04 第二批（A–G，反编译 APK 6.4.5 + 桥/纯 Node 实测；来源 jadx 反编译
+  com.shizhuang.duapp 6.4.5，请求参数在 *_Service / *_Facade 类里照抄）:
+  sns 家族（纯 Node 实测 200，无风控，不走桥）:
+    uhomepage_contents   GET /sns-rec/v1/uhomepage/contents?userId=&type=&tab=&limit=&lastId=
+                         （→ post list；App 用户主页「动态/视频/赞过」页签的数据源，
+                         content-tab 同族 GET /sns-rec/v1/uhomepage/content-tab 给页签表）
+                         响应 data{list[{feedType,feed{userInfo,content,counter}}],lastId(数字)}；
+                         翻页把 lastId 原样传回
+    follow_list          GET /sns-user-biz/v1/user/follow-list?userId=&limit=&lastId=（→ user following）
+    fans_list            GET /sns-user-biz/v1/user/fans-list?userId=&limit=&lastId=（→ user followers）
+                         响应 data{list[{userInfo,isFollow,contentNum,fansNum}],lastId(字符串)}
+    product_review_list  GET /sns-rec/v1/dp/content/folded-list?entryId=&tab=0&spuIds=&pvId=&
+                         extra=&flowType=0&spuId=&filterCspu=&lastId=（→ comment list --product，
+                         商品详情「评价」页签全列表；详情页的小结流是 POST
+                         /sns-dp-rec/v1/dp/content/flow {spuId,propertyValueId,abFields}）
+                         响应 data{list[{feedType,feed{...}}],lastId(JSON 字符串游标)}；
+                         feed 形状与帖子一致，行内无 lastId 时无下一页
+  走桥（api/v1/app 路径族，同商品族强校验；桥代发实测 200）:
+    lexicon_suggestion   POST /api/v1/app/search/lexicon/v2/suggestion（→ keyword suggest）
+                         body: {title(输入), contentGuideType:'0', suggestSource:'search',
+                         searchSource:'search', ext:{}}（照 libs/common_search 反编译）；
+                         响应 data.list[{word,highLight,type,iconImgUrl,score}]
+    lexicon_rank_words   GET /api/v1/app/search/lexicon/v1/rank_words（→ keyword hot）
+                         响应 data.rankList[{tabName,rankTabType,rankWords[{
+                         searchQuery,displayQuery,label,ext}]}]，热榜拍平
+    similar_spu_list     POST /api/v1/app/index/ice/similar/similar-spu-list {spuId}
+                         （→ item related；响应 data{spuInfo,list[{spuId,title,price(分),
+                         logoUrl,soldCountText,propertyValueId,routeUrl}]}，无翻页游标）
+  另：分类频道不是独立接口——entry/search/list 的 filterData.frontCategoryId（取值来自
+  entry/search/screen 的 frontCategoryId 面板）直接生效，落在 item search --category。
+
 签名公式（权威 = 各模块 docstring + DewuApis/README「签名算式汇总」）:
   newSign  = md5(b64(AES-128-ECB-PKCS7(b'd245a0ba8d678a61')(canonical)))
              canonical(POST) = (body − newSign) ∪ {uuid}，ASCII 键序 key+value 直拼

@@ -1,5 +1,5 @@
 import * as n from '../../../core/normalize.js'
-import type { Comment, Item, Media, User } from '../../../core/schemas.js'
+import type { Comment, Item, Keyword, Media, User } from '../../../core/schemas.js'
 
 /**
  * ice/shopping（首页商品流）原始条目 → 统一 Item（kind 为 goods）。
@@ -269,6 +269,157 @@ export function replyToComment(entry: Rec, contentId: string, raw?: unknown): Co
 export function replyPageInfo(resp: Rec): { nextCursor: string | null; total: number | null } {
   const data = resp?.data ?? {}
   return { nextCursor: n.idOrNull(data.lastId), total: n.count(data.total) }
+}
+
+// ------------------------------------------------------------ 用户主页动态 / 商品评价（uhomepage 与 dp/content，feed 形状与帖子搜索一致）
+
+/**
+ * feed 形状的响应列表（uhomepage/contents、dp/content/folded-list）：data.list[] 条目是
+ * {feedType, feed:{userInfo, content, counter}, ...}，装饰卡（feedType 非 0、没有 feed）跳过。
+ */
+export function feedListEntries(resp: Rec): Rec[] {
+  const data = resp?.data
+  const list = data && typeof data === 'object' && Array.isArray(data.list) ? data.list : []
+  return list.filter((e: Rec) => e && typeof e === 'object' && e.feed && typeof e.feed === 'object')
+}
+
+/** 用户主页动态 / 商品评价的游标：data.lastId（服务端下发的原样字符串）。 */
+export function feedListPageInfo(resp: Rec): { nextCursor: string | null } {
+  const data = resp?.data ?? {}
+  const lastId = typeof data.lastId === 'string' && data.lastId ? data.lastId : typeof data.lastId === 'number' ? String(data.lastId) : null
+  return { nextCursor: lastId }
+}
+
+/** 用户主页动态条目 → 统一 Item（title 取 content.title，正文取 content.content，计数取 feed.counter）。 */
+export function userPostItem(entry: Rec, raw?: unknown): Item {
+  const feed: Rec = entry.feed ?? {}
+  const content: Rec = feed.content ?? {}
+  const id = n.id(content.contentId)
+  const counter: Rec = feed.counter ?? {}
+  const video = content.contentFormat === 1 || content.contentType === 1
+  const list: any[] = Array.isArray(content.media?.list) ? content.media.list : []
+  const media = list
+    .map((m: any) => {
+      const url = n.url(m?.url)
+      if (!url) return null
+      return n.media({ id: n.idOrNull(m?.mediaId), type: m?.mediaType === 'video' ? 'video' : 'image', url, width: m?.width ?? null, height: m?.height ?? null })
+    })
+    .filter((m): m is Media => m != null)
+  return n.item({
+    id,
+    kind: video && !media.some((m) => m.type === 'image') ? 'video' : media.length ? (media.some((m) => m.type === 'video') ? 'video' : 'image') : 'text',
+    url: id ? `https://www.dewu.com/trend/${id}` : null,
+    title: n.str(content.title) ?? n.str(content.feedTitle),
+    text: n.str(content.content),
+    author: n.userRef({ id: feed.userInfo?.userId, name: feed.userInfo?.userName, url: null, avatar: feed.userInfo?.icon }),
+    created_at: n.time(content.createAt),
+    cover: n.url(content.cover?.url) ?? media[0]?.url ?? null,
+    media,
+    stats: {
+      views: n.count(counter.readNum),
+      likes: n.count(counter.lightNum),
+      comments: n.count(counter.replyNum),
+      collects: n.count(counter.collectNum),
+      shares: n.count(counter.shareNum),
+    },
+    price: null,
+    status: null,
+  }, raw ?? entry)
+}
+
+/** 商品评价条目（dp/content/folded-list 行）→ 统一 Comment（contentId 是评价帖子的内容 id）。 */
+export function reviewToComment(entry: Rec, spuId: string, raw?: unknown): Comment {
+  const feed: Rec = entry.feed ?? {}
+  const content: Rec = feed.content ?? {}
+  const list: any[] = Array.isArray(content.media?.list) ? content.media.list : []
+  const media: Media[] = list
+    .map((m: any) => {
+      const url = n.url(m?.url)
+      return url ? n.media({ type: m?.mediaType === 'video' ? 'video' : 'image', url }) : null
+    })
+    .filter((m): m is Media => m != null)
+  return n.comment(
+    {
+      id: n.id(content.contentId),
+      item_id: spuId,
+      parent_id: null,
+      author: n.userRef({ id: feed.userInfo?.userId, name: feed.userInfo?.userName, url: null, avatar: feed.userInfo?.icon }),
+      text: n.str(content.content) ?? '',
+      media,
+      created_at: n.time(content.createAt),
+      stats: {
+        likes: n.count(feed.counter?.lightNum),
+        replies: n.count(feed.counter?.replyNum),
+      },
+    },
+    raw ?? entry,
+  )
+}
+
+// ------------------------------------------------------------ 相似商品（similar-spu-list，走桥）
+
+/** 相似商品列表：data.list[] 条目是 {spuId, title, price(分), logoUrl, ...}，形状同搜索条目。 */
+export function similarEntries(resp: Rec): Rec[] {
+  const data = resp?.data
+  const list = data && typeof data === 'object' && Array.isArray(data.list) ? data.list : []
+  return list.filter((e: Rec) => e && typeof e === 'object' && e.spuId != null)
+}
+
+// ------------------------------------------------------------ 关注 / 粉丝列表（sns-user-biz follow-list / fans-list）
+
+/**
+ * follow-list / fans-list 的列表：data.list[] 条目是 {userInfo, isFollow, ...}；
+ * unReadList 等其他数组忽略。
+ */
+export function userRelationEntries(resp: Rec): Rec[] {
+  const data = resp?.data
+  const list = data && typeof data === 'object' && Array.isArray(data.list) ? data.list : []
+  return list.filter((e: Rec) => e && typeof e === 'object' && e.userInfo && typeof e.userInfo === 'object')
+}
+
+export function userRelationItem(entry: Rec, raw?: unknown): User {
+  const u: Rec = entry.userInfo ?? {}
+  return n.user(
+    {
+      id: n.id(u.userId),
+      name: n.str(u.userName),
+      handle: null,
+      avatar: n.url(u.icon),
+      url: null,
+      bio: n.str(u.idiograph),
+      stats: {},
+    },
+    raw ?? entry,
+  )
+}
+
+// ------------------------------------------------------------ 搜索发现词（lexicon v2/suggestion 与 v1/rank_words，走桥）
+
+/** 搜索联想（lexicon/v2/suggestion）→ Keyword[]。text 是联想词，heat 不提供为 null。 */
+export function suggestionKeywords(resp: Rec): Keyword[] {
+  const data = resp?.data
+  const list = data && typeof data === 'object' && Array.isArray(data.list) ? data.list : []
+  return list
+    .filter((e: Rec) => e && typeof e === 'object' && typeof e.word === 'string' && e.word)
+    .map((e: Rec) => n.keyword({ text: String(e.word), heat: null }))
+}
+
+/**
+ * 热搜词（lexicon/v1/rank_words）→ Keyword[]。data.rankList[] 是榜（得物热榜等），
+ * 每个 rankWords[] 是词：searchQuery 是搜索词、displayQuery 是展示词（可能带宣传语）。
+ */
+export function rankKeywords(resp: Rec): Keyword[] {
+  const data = resp?.data
+  const ranks = data && typeof data === 'object' && Array.isArray(data.rankList) ? data.rankList : []
+  const out: Keyword[] = []
+  for (const r of ranks) {
+    const words = r && typeof r === 'object' && Array.isArray(r.rankWords) ? r.rankWords : []
+    for (const w of words) {
+      const text = typeof w?.searchQuery === 'string' && w.searchQuery ? w.searchQuery : typeof w?.displayQuery === 'string' ? w.displayQuery : null
+      if (text) out.push(n.keyword({ text, heat: null }))
+    }
+  }
+  return out
 }
 
 // ------------------------------------------------------------ 用户

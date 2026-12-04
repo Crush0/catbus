@@ -284,3 +284,59 @@ export type { QueryInput }
 
 /** 个人主页（biz-aggregate/me/user-index，登录态；App 抓包 2026-12-03）。GET 405，实为无参 POST。 */
 export const userIndex = (c: DewuClient) => c.postJson('/api/v1/app/biz-aggregate/me/user-index', {})
+
+// ------------------------------------------------------------ 用户主页 / 关注粉丝（纯 Node，2026-12-04 实测）
+
+/**
+ * 用户主页动态（sns-rec uhomepage/contents，GET 纯 Node 实测 200）。
+ * query: userId / type（App 页签：0 动态、1 视频）/ tab（0 自己的、1 赞过）/ limit / lastId（服务端游标）。
+ */
+export const uhomepageContents = (
+  c: DewuClient,
+  userId: string,
+  opts: { type?: number; tab?: number; limit?: number; lastId?: string } = {},
+) => {
+  const q: [string, Scalar][] = [['userId', userId]]
+  if (opts.tab != null) q.push(['tab', opts.tab])
+  if (opts.type != null) q.push(['type', opts.type])
+  if (opts.limit != null) q.push(['limit', opts.limit])
+  if (opts.lastId) q.push(['lastId', opts.lastId])
+  return c.get('/sns-rec/v1/uhomepage/contents', q)
+}
+
+/** 关注列表（sns-user-biz follow-list，GET 纯 Node）。游标 data.lastId。 */
+export const followList = (c: DewuClient, userId: string, opts: { limit?: number; lastId?: string } = {}) => {
+  const q: [string, Scalar][] = [['userId', userId]]
+  if (opts.limit != null) q.push(['limit', opts.limit])
+  if (opts.lastId) q.push(['lastId', opts.lastId])
+  return c.get('/sns-user-biz/v1/user/follow-list', q)
+}
+
+/** 粉丝列表（sns-user-biz fans-list，GET 纯 Node）。游标 data.lastId（字符串）。 */
+export const fansList = (c: DewuClient, userId: string, opts: { limit?: number; lastId?: string } = {}) => {
+  const q: [string, Scalar][] = [['userId', userId]]
+  if (opts.limit != null) q.push(['limit', opts.limit])
+  if (opts.lastId) q.push(['lastId', opts.lastId])
+  return c.get('/sns-user-biz/v1/user/fans-list', q)
+}
+
+/**
+ * 商品评价列表（sns-rec dp/content/folded-list，GET 纯 Node 实测 200）。App 商品详情
+ * 「评价」页签的数据源；query 字段与顺序照 App 抓包（无关的字段留空参与签名）。
+ * 游标 data.lastId（形如 `{"es":"...|..."}` 的字符串，原样传回）。
+ */
+export const productReviewList = (c: DewuClient, spuId: string, opts: { limit?: number; lastId?: string } = {}) => {
+  const q: [string, Scalar][] = [
+    ['entryId', spuId],
+    ['tab', 0],
+    ['spuIds', ''],
+    ['pvId', ''],
+    ['extra', ''],
+    ['flowType', 0],
+    ['spuId', spuId],
+    ['filterCspu', ''],
+  ]
+  if (opts.limit != null) q.push(['limit', opts.limit])
+  if (opts.lastId) q.push(['lastId', opts.lastId])
+  return c.get('/sns-rec/v1/dp/content/folded-list', q)
+}

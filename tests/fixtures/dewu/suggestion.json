@@ -1,0 +1,14 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "ok",
+ "error": false,
+ "data": {
+  "list": [
+   { "word": "测试篮球鞋男款", "highLight": "篮球", "type": "default", "requestId": "req-test-001", "score": 0.02, "showWord": "测试篮球鞋男款" },
+   { "word": "测试足球鞋", "highLight": "篮球", "type": "default", "iconImgUrl": "https://img.dewu.com/dewu/test/icon-1.png", "showWord": "测试足球鞋" }
+  ],
+  "total": 2,
+  "ext": {}
+ }
+}

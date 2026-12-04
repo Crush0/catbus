@@ -9,19 +9,20 @@
 ## 能做
 
 - 首页商品流：`feed list`（`--limit` / `--cursor` 翻页，游标是服务端 lastId）
-- 商品搜索：`item search <关键词>`（走本机签名桥；`--sort general|price_asc|price_desc`、`--brand <id|名称>`、`--size 42`、`--price-min/--price-max` 元、`--service has_price`；销量 / 新品排序未暴露；`--limit` / `--cursor` 翻页）
+- 商品搜索：`item search <关键词>`（走本机签名桥；`--sort general|price_asc|price_desc`、`--brand <id|名称>`、`--size 42`、`--price-min/--price-max` 元、`--service has_price`、`--category <frontCategoryId>` 分类频道；销量 / 新品排序未暴露；`--limit` / `--cursor` 翻页）
 - 搜索筛选面板：`item categories <关键词>`（输出 Category[]：id 是筛选取值，parent_id 是面板；面板随关键词变化，空时只有价格区间）
 - 商品详情：`item get <商品>`（商品 id 或商品页链接；走本机签名桥）
-- 社区帖子：`post get <帖子>`（帖子 id 或 `https://www.dewu.com/trend/<id>`）、`post search <关键词>`（`--type video|image`；纯 Node 直发；搜索只有第一页）
-- 帖子评论：`comment list <帖子>`（纯 Node 直发；服务端 lastId 实测多为空，一页取全）
-- 用户资料：`user get me`（走本机签名桥，登录态）；`user get <user>`（userId 或主页链接，纯 Node 直发，不需要桥）
+- 相似商品：`item related <商品>`（商品 id 或链接；走本机签名桥；一次取全）
+- 搜索发现词：`keyword suggest <前缀>`、`keyword hot`（走本机签名桥；得物没有热度数值）
+- 社区帖子：`post get <帖子>`（帖子 id 或 `https://www.dewu.com/trend/<id>`）、`post search <关键词>`（`--type video|image`；纯 Node 直发；搜索只有第一页）、`post list [<用户>]`（用户主页的动态，省略为当前账号，`--limit` / `--cursor` 翻页）
+- 评论：`comment list <帖子|商品> [--product]`（帖子评论与商品评价都纯 Node 直发；商品 URL 自动按商品处理，纯 ID 加 `--product`）
+- 用户与关系：`user get me`（走本机签名桥，登录态）；`user get <user>`（userId 或主页链接，纯 Node 直发）；`user following <用户>` / `user followers <用户>`（关注 / 粉丝列表，纯 Node 直发，翻页）
 
 ## 做不到
 
-- `item related` / `item media` / `item download` 规划中
+- `item media` / `item download` 规划中
 - 点赞、收藏、私信、发布：上游没有，未注册
 - 游客注册：设备依赖，不做
-- 商品评价：接口未接（评论目前只挂帖子，不走商品评价接口）
 - 帖子搜索翻页：服务端需要 App 会话态，只有第一页
 
 ## 参数
@@ -33,6 +34,6 @@
 ## 坑
 
 - **风控红线**：文件里的风控头（sks/skc/skt/adi/stoken）导入时被丢弃——活会话绑定，跨会话复用触发 460；连发间隔 ≥1.2 秒（翻页 1.5 秒）；`485` = 滑块，交互终端给出指引页，用户在得物 App 里完成后自动重发；非交互报 `RISK_CONTROL`。
-- **桥依赖**：`item get` / `item search` / `item categories` / `user get me` 走本机签名桥（模拟器 + frida，AGENTS 5.12），桥没起报 `USAGE`；帖子、评论、其他用户走纯 Node，不需要桥。
+- **桥依赖**：`item get` / `item search` / `item categories` / `item related` / `keyword suggest` / `keyword hot` / `user get me` 走本机签名桥（模拟器 + frida，AGENTS 5.12），桥没起报 `USAGE`；帖子、评论、商品评价、关注 / 粉丝、其他用户走纯 Node，不需要桥。
 - **条目字段映射保守**：商品流有 IP 风控（460），响应字段没有对拍真值，取不到的字段为 null，精确字段用 `--raw`。
 - 会话材料文件含设备凭证（0600 权限由 core 保证），不要分享或提交。

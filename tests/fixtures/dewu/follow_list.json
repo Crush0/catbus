@@ -1,0 +1,22 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "成功",
+ "data": {
+  "lastId": "9800000001",
+  "list": [
+   {
+    "userInfo": { "userId": 20000002, "userName": "测试用户乙", "icon": "https://img.dewu.com/dewu/test/user-2.jpg", "sex": 0, "vIcon": "", "group": [], "nftInfo": { "nftId": "", "nIcon": "" }, "relatedBrandInfo": { "desc": "", "brandId": 0, "brandName": "", "brandLogo": "" } },
+    "isFollow": true,
+    "authInfo": null
+   },
+   {
+    "userInfo": { "userId": 20000003, "userName": "测试用户丙", "icon": "https://img.dewu.com/dewu/test/user-3.jpg", "sex": 1, "vIcon": "", "idiograph": "测试签名丙", "group": [], "relatedBrandInfo": { "desc": "", "brandId": 0, "brandName": "", "brandLogo": "" } },
+    "isFollow": false,
+    "authInfo": null
+   }
+  ]
+ },
+ "timestamp": 1796395001000,
+ "traceId": "0-test-follow-list"
+}

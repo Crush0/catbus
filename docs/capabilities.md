@@ -50,8 +50,8 @@
 | user likes | ✓ | ✓ | ○ | — | ✓ | ○ | — | — | — | ○ | ✓ | — | — | — | — | — | — |
 | user collects | ✓ | ○ | ✓ | ○ | ✓ | ○ | ○ | ○ | ✓ | ○ | ✓ | — | — | — | ◐ | — | — |
 | user reposts | — | — | ✓ | — | — | ○ | — | — | — | ○ | — | — | — | — | — | — | — |
-| user followers | ○ | ✓ | ✓ | ○ | ✓ | ○ | — | — | — | ○ | — | — | — | — | — | — | — |
-| user following | ◐ | ✓ | ✓ | ○ | ✓ | ○ | — | — | — | ○ | ✓ | — | — | — | — | — | — |
+| user followers | ○ | ✓ | ✓ | ○ | ✓ | ○ | — | — | — | ○ | — | — | — | — | — | — | ✓ |
+| user following | ◐ | ✓ | ✓ | ○ | ✓ | ○ | — | — | — | ○ | ✓ | — | — | — | — | — | ✓ |
 | user follow | ○ | ○ | ✓ | ○ | ○ | ○ | ○ | — | — | ✓ | ✓ | — | — | — | — | — | — |
 | user unfollow | ○ | ○ | ✓ | ○ | ○ | ○ | ○ | — | — | ✓ | ✓ | — | — | — | — | — | — |
 | user update | — | — | — | ◐ | — | — | — | — | — | — | — | — | — | — | — | — | — |
@@ -69,9 +69,11 @@
 - youtube `user collects`：只能看自己的（me），即「稍后观看」列表
 - mteam `user collects`：只支持 me；按分区列出（--mode）
 - kuaishou `user followers`：只支持 me
+- dewu `user followers`：sns-user-biz fans-list，纯 Node 直发（实测无风控）；<user> 是 userId 或用户主页链接，省略时为当前账号（me）
 - xhs `user following`：只支持 me
 - kuaishou `user following`：只支持 me
 - youtube `user following`：只能看自己的（me）订阅
+- dewu `user following`：sns-user-biz follow-list，纯 Node 直发（实测无风控）；<user> 是 userId 或用户主页链接，省略时为当前账号（me）
 - youtube `user follow`：订阅频道
 - youtube `user unfollow`：取消订阅
 - bilibili `user update`：非上游：上游没有改资料的接口，请求按网页端个人中心 account.bilibili.com 补的，没有对拍。改昵称每次扣 6 个硬币（从没设过昵称的账号免费一次），需要确认；签名最多 70 字，改完要审核；头像只收 png / jpg，不超过 2MB
@@ -88,7 +90,7 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | item get | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ○ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | — | ✓ |
 | item search | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ | ○ | ○ | ✓ | ✓ | ✓ | — | — | ○ | ✓ | — | ✓ |
-| item related | ○ | ○ | ✓ | ✓ | ✓ | — | ○ | ○ | ◐ | — | ✓ | — | — | — | — | — | ○ |
+| item related | ○ | ○ | ✓ | ✓ | ✓ | — | ○ | ○ | ◐ | — | ✓ | — | — | — | — | — | ✓ |
 | item list | ✓ | ◐ | ✓ | ✓ | ✓ | ○ | ○ | — | — | — | ✓ | — | — | — | — | — | — |
 | item media | ✓ | ✓ | ◐ | ✓ | ✓ | ○ | — | — | — | ✓ | ◐ | — | — | — | — | — | ○ |
 | item download | ✓ | ✓ | ◐ | ✓ | ✓ | ○ | — | — | — | ✓ | ◐ | — | — | — | ✓ | — | ○ |
@@ -107,8 +109,9 @@
 - kuaishou `item search`：没有筛选（--sort / --type / --time），只按关键词搜
 - weibo `item search`：主站 s.weibo.com 综合搜索，登录态下可翻页（cursor 即页码）
 - x `item search`：--type video / image 走媒体搜索，按类型过滤，不能和 --sort latest 一起用
-- dewu `item search`：entry/search/list 走本机签名桥代发（同 item get）。筛选贴合 App：品牌（id 或名称，名称按筛选面板解析）、尺码、价格区间（元）、服务；销量 / 新品等其余排序接口语义未实测，未暴露。筛选取值见 item categories
+- dewu `item search`：entry/search/list 走本机签名桥代发（同 item get）。筛选贴合 App：品牌（id 或名称，名称按筛选面板解析）、尺码、价格区间（元）、服务、分类（frontCategoryId）；销量 / 新品等其余排序接口语义未实测，未暴露。筛选取值见 item categories
 - jd `item related`：用第一个相关搜索词的搜索结果
+- dewu `item related`：similar-spu-list 走桥代发（同 item get）；商品详情页底部「相似商品推荐」
 - douyin `item list`：取发布页的作品预览（work_list）；定时未发布的作品 status 为 draft
 - youtube `item list`：自己频道上传的视频，数据来自 YouTube Studio
 - tiktok `item media`：媒体地址取自视频详情（video.playAddr，图文取 imagePost），上游没有单独的解析接口
@@ -124,7 +127,7 @@
 - youtube `item publish`：走 YouTube Studio：分段上传，建视频要求 BotGuard 校验，需要本地 Chromium（见 AGENTS 5.7）。账号要先开频道；--schedule 先建成私享，到点转公开。视频上传已真机验证。--cover 要求频道已开通自定义缩略图（手机验证），没开通时上传前报错
 - bilibili `item delete`：需要人机验证（极验点选），catbus 还不能自动通过，会报 RISK_CONTROL
 - youtube `item delete`：只能删自己的视频；同样需要本地 Chromium（BotGuard 校验）
-- dewu `item categories`：entry/search/screen 走桥代发。输出 Category[]：id 是筛选取值（--brand / --size / --service / 价格区间的 value），parent_id 是面板（brandId / property / service / price / frontCategoryId）；cpv 组（季节 / 主色等属性筛选）取值是平台内部属性 id，不复用为命令取值，不输出
+- dewu `item categories`：entry/search/screen 走桥代发。输出 Category[]：id 是筛选取值（--brand / --size / --service / --category / 价格区间的 value），parent_id 是面板（brandId / property / service / price / frontCategoryId）；cpv 组（季节 / 主色等属性筛选）取值是平台内部属性 id，不复用为命令取值，不输出
 - `item get --area`：jd
 - `item get --tickets`：maoyan
 - `item search --sort` 取值：xhs general / latest / popular / comments / collects；douyin general / popular / latest；bilibili general / views / latest / collects；jd general / sales / price_asc / price_desc / comments；x general / latest；youtube general / popular；dewu general / price_asc / price_desc
@@ -134,7 +137,7 @@
 - `item search --range`：douyin
 - `item search --area`：jd
 - `item search --mode`：mteam
-- `item search --category`：mteam
+- `item search --category`：mteam、dewu
 - `item search --free`：mteam
 - `item search --order-by`：mteam
 - `item search --asc`：mteam
@@ -202,7 +205,7 @@
 - kuaishou `comment list`：--product 规划中
 - weibo `comment list`：只有一级评论
 - jd `comment list`：只有第一页；--limit N 在一次请求里取 N 条
-- dewu `comment list`：sns-itr content-reply-list，纯 Node 直发；得物的评论挂在帖子上，参数是帖子 id 或帖子链接（商品评价接口未接）。楼中楼在 child.replyList 里预览，楼中楼翻页未接；服务端下发 lastId 作下一页游标，实测多数帖子为空（一页取全）
+- dewu `comment list`：参数是帖子 id 或帖子链接 → 帖子评论（sns-itr content-reply-list，纯 Node）；参数是商品 id 或链接 → 商品评价（sns-rec dp/content/folded-list，纯 Node，App「评价」页签）。纯 ID 默认按帖子处理，加 --product 按商品处理（AGENTS 4.8）。楼中楼在 child.replyList 里预览，楼中楼翻页未接
 - bilibili `comment replies`：非上游：楼中楼及动态详情接口，没有对拍；支持视频、专栏、图文动态根评论下的可见回复，纯文字和转发动态的楼中楼尚未验证，不支持
 - kuaishou `comment replies`：上游的二级评论接口只核对过一组抓包参数，其余评论的结果没有经过上游核对
 - youtube `comment replies`：<comment> 为根评论 ID；YouTube 的回复只有一层
@@ -210,7 +213,7 @@
 - youtube `comment add`：--reply-to 给根评论或某条回复，回复都挂在根评论下
 - bilibili `comment delete`：动态只支持纯文字和转发：图文动态（带图）的评论区挂在相簿上，上游没有查相簿 ID 的接口；稿件、专栏不受影响
 - youtube `comment delete`：只能删自己的评论
-- `comment list --product`：xhs、douyin、tiktok、kuaishou
+- `comment list --product`：xhs、douyin、tiktok、kuaishou、dewu
 - `comment list --label`：douyin
 - `comment list --sort` 取值：bilibili popular / latest
 - `comment add --root`：bilibili
@@ -221,8 +224,8 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | feed list | ✓ | ◐ | ✓ | ◐ | ◐ | ✓ | ○ | ○ | ○ | ◐ | ✓ | — | — | ✓ | ✓ | — | ✓ |
 | feed categories | ✓ | — | ○ | — | — | — | — | — | — | — | — | — | — | ✓ | — | — | — |
-| keyword suggest | ✓ | ○ | ✓ | ○ | ○ | ○ | ○ | ○ | ✓ | ○ | ✓ | — | — | — | — | — | — |
-| keyword hot | ✓ | ◐ | ○ | ◐ | ◐ | ◐ | — | — | ✓ | ○ | — | — | — | — | — | — | — |
+| keyword suggest | ✓ | ○ | ✓ | ○ | ○ | ○ | ○ | ○ | ✓ | ○ | ✓ | — | — | — | — | — | ✓ |
+| keyword hot | ✓ | ◐ | ○ | ◐ | ◐ | ◐ | — | — | ✓ | ○ | — | — | — | — | — | — | ✓ |
 
 - douyin `feed list`：hot、following 规划中
 - bilibili `feed list`：following 非上游：上游没有动态流接口，请求按网页端动态页补的（x/polymer/web-dynamic/v1/feed/all），没有对拍；只列关注的人的视频投稿，需要登录
@@ -232,10 +235,12 @@
 - youtube `feed list`：首页推荐与订阅流；游客态首页为空，所以需要登录
 - maoyan `feed list`：一次返回该城市的全部热门演出，没有分页；--category 在本地筛选
 - dewu `feed list`：对应 App 首页 ice/shopping；商品条目字段映射保守（响应形状无对拍真值），精确字段用 --raw；商品流有 IP 风控，可能返回 460
+- dewu `keyword suggest`：lexicon v2/suggestion 走桥代发（AGENTS 5.12）；联想词没有热度数据，heat 为 null
 - douyin `keyword hot`：非上游：上游没有热搜接口，请求按网页端热榜页补的（aweme/v1/web/hot/search/list），没有对拍；不含置顶词和实时上升热点
 - bilibili `keyword hot`：非上游：上游没有热搜接口，请求按网页端搜索框补的（x/web-interface/wbi/search/square），没有对拍；最多 50 条，不含置顶词
 - kuaishou `keyword hot`：非上游：上游没有热榜接口，请求按旧版网页端首页补的（GraphQL visionHotRank），没有对拍；新版网页端已不展示热榜，接口随时可能下线；不含置顶词
 - weibo `keyword hot`：非上游：上游没有热搜接口，请求按网页端热搜榜补的（weibo.com/ajax/side/hotSearch），没有对拍；去掉广告位，不含置顶词
+- dewu `keyword hot`：lexicon v1/rank_words 走桥代发（AGENTS 5.12）；App 搜索页的热榜，heat 为 null
 - `feed list --kind` 取值：xhs recommend；douyin recommend / hot / following；tiktok recommend / following；bilibili recommend / hot / following；kuaishou recommend / following；weibo recommend / following；xianyu recommend；taobao recommend；jd recommend；x recommend / following；youtube recommend / following；maoyan recommend；dewu recommend
 - `feed list --category`：xhs、maoyan、mteam
 - `feed list --city`：maoyan
@@ -365,4 +370,4 @@
 | 12306 | `station search` ✓ · `ticket search` ✓ · `ticket price` ✓ · `route get` ✓ · `transfer search` ✓ |
 | mteam | `seed list` ✓ · `seed stats` ✓ · `exam get` ✓ · `bonus get` ✓ · `bonus history` ✓ |
 | discord | `msg get` ✓ · `msg update` ✓ · `msg purge` ✓ · `msg typing` ✓ · `msg pins` ✓ · `msg pin` ✓ · `msg unpin` ✓ · `account settings` ✓ · `device register` ✓ · `guild list` ✓ · `guild get` ✓ · `guild leave` ✓ · `channel list` ✓ · `channel get` ✓ · `channel create` ✓ · `channel update` ✓ · `channel delete` ✓ · `reaction list` ✓ · `reaction add` ✓ · `reaction delete` ✓ · `reaction clear` ✓ · `friend add` ✓ · `friend delete` ✓ · `friend accept` ✓ · `friend block` ✓ · `friend unblock` ✓ · `attachment download` ✓ · `gateway get` ✓ · `gateway listen` ✓ |
-| dewu | `auth mint` ✓ · `auth import` ✓ · `post get` ✓ · `post search` ✓ |
+| dewu | `auth mint` ✓ · `auth import` ✓ · `post get` ✓ · `post search` ✓ · `post list` ✓ |

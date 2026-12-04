@@ -1,25 +1,34 @@
 import { paged } from '../../../core/toolkit.js'
 import { CatbusError } from '../../../core/errors.js'
 import type { HandlerContext } from '../../../core/registry.js'
-import type { Category, Comment, Item, User } from '../../../core/schemas.js'
+import type { Category, Comment, Item, Keyword, User } from '../../../core/schemas.js'
 import type { Page } from '../../../core/registry.js'
 import { DewuClient } from './client.js'
 import * as api from './api.js'
 import { bridgeIdentityRequest } from './bridge.js'
 import {
   feedEntries,
+  feedListEntries,
+  feedListPageInfo,
   goodsDetailItem,
   goodsItem,
   otherUserFromProfileVisit,
   postDetailItem,
   postSearchEntries,
   postSearchItem,
+  rankKeywords,
   replyPageInfo,
   replyToComment,
+  reviewToComment,
   searchEntries,
   searchGoodsItem,
   searchPageInfo,
+  similarEntries,
+  suggestionKeywords,
   userFromIndex,
+  userRelationEntries,
+  userRelationItem,
+  userPostItem,
 } from './normalize.js'
 import { authImport, authLogin, authMint, authStatus, jwtPayload } from './profile.js'
 
@@ -46,6 +55,34 @@ export async function feedList(ctx: HandlerContext): Promise<{ data: Item[]; pag
 // ------------------------------------------------------------ 参数归一化
 
 const NUMERIC_RE = /^\d+$/
+
+/** 当前账号的 userId（JWT 里解析）；未登录时为 ''。 */
+export function selfUserId(ctx: HandlerContext): string {
+  const token = typeof ctx.credential.scopes.main?.tokens?.auth_token === 'string' ? ctx.credential.scopes.main.tokens.auth_token : ''
+  const p = jwtPayload(token)
+  return p?.userId != null ? String(p.userId) : ''
+}
+
+/** 「省略参数 = 当前账号」的解析：me（或缺省）→ 当前 userId，未登录报 AUTH_REQUIRED。 */
+function resolveSelfOrOther(ctx: HandlerContext, arg: unknown, resource: string): string | null {
+  const who = String(arg ?? 'me').trim()
+  if (who === 'me' || who === '') {
+    const self = selfUserId(ctx)
+    if (!self) {
+      throw new CatbusError('AUTH_REQUIRED', `查看自己的${resource}需要先登录`, {
+        hint: 'catbus dewu auth login（或 auth import）',
+      })
+    }
+    return self
+  }
+  const id = parseUserId(who)
+  if (!id) {
+    throw new CatbusError('USAGE', '参数不是用户 id 或用户主页链接', {
+      hint: '用户 id（userId）或用户主页链接；自己的内容用 me',
+    })
+  }
+  return id
+}
 
 /** 商品 id：纯数字，或商品页 URL 里的 productId / spuId。 */
 export function parseGoodsId(arg: string): string | null {
@@ -192,6 +229,14 @@ export async function itemSearch(ctx: HandlerContext): Promise<{ data: Item[]; p
     }
     filterData['service'] = service
   }
+  // 分类浏览：--category 是 item categories 输出的 frontCategoryId 取值（分类频道）
+  const category = typeof ctx.options.category === 'string' ? ctx.options.category.trim() : ''
+  if (category) {
+    if (/[^\w-]/.test(category)) {
+      throw new CatbusError('USAGE', `分类取值不合法：${category}`, { hint: '取值见 catbus dewu item categories <关键词>（frontCategoryId 组）' })
+    }
+    filterData['frontCategoryId'] = category
+  }
   if (Object.keys(filterData).length) body['filterData'] = filterData
   const resp = await bridgeIdentityRequest(ctx, { path: '/api/v1/app/search/entry/search/list', body })
   const { nextCursor } = searchPageInfo(resp)
@@ -276,17 +321,39 @@ export async function postSearch(ctx: HandlerContext): Promise<Item[]> {
   return postSearchEntries(r).map((e) => postSearchItem(e, e))
 }
 
-/** 帖子评论（GET /sns-itr/v1/reply/content-reply-list）。游标：响应 data.lastId。 */
+/**
+ * 评论列表（得物）。两种：帖子评论（GET /sns-itr/v1/reply/content-reply-list，纯 Node）
+ * 和商品评价（GET /sns-rec/v1/dp/content/folded-list，纯 Node，App 商品详情「评价」页签）。
+ * 参数是商品 URL 时按商品处理；纯 ID 时要加 --product，否则按帖子处理（AGENTS 4.8）。
+ */
 export async function commentList(ctx: HandlerContext): Promise<{ data: Comment[]; page: Page }> {
   const arg = String(ctx.args.item ?? '')
+  const limit = typeof ctx.options.limit === 'number' ? ctx.options.limit : PAGE_DEFAULT
+  const asProduct = ctx.options.product === true
+  // 商品 URL（含 productId/spuId 参数）自动按商品处理；纯 ID 要 --product
+  const goodsFromUrl = parseGoodsId(arg)
+  const isGoods = asProduct || (goodsFromUrl != null && !NUMERIC_RE.test(arg.trim()))
+  if (isGoods) {
+    const spuId = goodsFromUrl
+    if (!spuId) {
+      throw new CatbusError('USAGE', '参数不是商品 id 或商品页链接', {
+        hint: '商品 id（spuId）或商品页链接；帖子评论用 catbus dewu comment list <帖子>',
+      })
+    }
+    const client = new DewuClient(ctx)
+    const r = await api.productReviewList(client, spuId, { limit, lastId: ctx.cursor ?? undefined })
+    const comments = feedListEntries(r).map((e) => reviewToComment(e, spuId, e))
+    const { nextCursor } = feedListPageInfo(r)
+    const hasMore = nextCursor != null && comments.length > 0
+    return paged(comments, nextCursor, hasMore)
+  }
   const id = parsePostId(arg)
   if (!id) {
     throw new CatbusError('USAGE', '参数不是帖子 id 或帖子链接（得物的评论挂在帖子上）', {
-      hint: 'catbus dewu comment list <帖子 id 或 https://www.dewu.com/trend/<id>>',
+      hint: 'catbus dewu comment list <帖子 id 或 https://www.dewu.com/trend/<id>>；商品评价传商品 id 加 --product，或直接传商品链接',
     })
   }
   const client = new DewuClient(ctx)
-  const limit = typeof ctx.options.limit === 'number' ? ctx.options.limit : PAGE_DEFAULT
   const r = await api.contentReplyList(client, id, { limit, lastId: ctx.cursor ?? undefined })
   const data = r?.data ?? {}
   const list: unknown[] = Array.isArray(data.list) ? data.list : []
@@ -302,11 +369,7 @@ export async function commentList(ctx: HandlerContext): Promise<{ data: Comment[
  */
 export async function userGet(ctx: HandlerContext): Promise<User> {
   const who = String(ctx.args.user ?? 'me').trim()
-  const token = typeof ctx.credential.scopes.main?.tokens?.auth_token === 'string' ? ctx.credential.scopes.main.tokens.auth_token : ''
-  const selfId = (() => {
-    const p = jwtPayload(token)
-    return p?.userId != null ? String(p.userId) : ''
-  })()
+  const selfId = selfUserId(ctx)
   if (who === 'me' || who === selfId) {
     const r = await bridgeIdentityRequest(ctx, { path: '/api/v1/app/biz-aggregate/me/user-index', body: {} })
     return userFromIndex((r?.data ?? {}) as Record<string, unknown>, selfId)
@@ -320,4 +383,85 @@ export async function userGet(ctx: HandlerContext): Promise<User> {
   const client = new DewuClient(ctx)
   const r = await api.profileVisit(client, id)
   return otherUserFromProfileVisit(r, id)
+}
+
+// ------------------------------------------------------------ 用户主页动态（sns-rec uhomepage/contents，纯 Node）
+
+/**
+ * 用户的帖子列表（GET /sns-rec/v1/uhomepage/contents，纯 Node 实测 200）。
+ * 省略 <user> 时为当前账号（me）；游标 data.lastId。
+ */
+export async function postList(ctx: HandlerContext): Promise<{ data: Item[]; page: Page }> {
+  const userId = resolveSelfOrOther(ctx, ctx.args.user, '帖子')
+  if (!userId) throw new CatbusError('USAGE', '缺少用户参数', {})
+  const client = new DewuClient(ctx)
+  const limit = typeof ctx.options.limit === 'number' ? ctx.options.limit : PAGE_DEFAULT
+  const r = await api.uhomepageContents(client, userId, { limit, lastId: ctx.cursor ?? undefined })
+  const items = feedListEntries(r).map((e) => userPostItem(e, e))
+  const { nextCursor } = feedListPageInfo(r)
+  const hasMore = nextCursor != null && items.length > 0
+  return paged(items, nextCursor, hasMore)
+}
+
+/** 用户的关注列表（GET /sns-user-biz/v1/user/follow-list，纯 Node）。省略 <user> 时为当前账号。 */
+export async function userFollowing(ctx: HandlerContext): Promise<{ data: User[]; page: Page }> {
+  const userId = resolveSelfOrOther(ctx, ctx.args.user, '关注列表')
+  if (!userId) throw new CatbusError('USAGE', '缺少用户参数', {})
+  const client = new DewuClient(ctx)
+  const limit = typeof ctx.options.limit === 'number' ? ctx.options.limit : PAGE_DEFAULT
+  const r = await api.followList(client, userId, { limit, lastId: ctx.cursor ?? undefined })
+  const users = userRelationEntries(r).map((e) => userRelationItem(e, e))
+  const { nextCursor } = feedListPageInfo(r)
+  const hasMore = nextCursor != null && users.length > 0
+  return paged(users, nextCursor, hasMore)
+}
+
+/** 用户的粉丝列表（GET /sns-user-biz/v1/user/fans-list，纯 Node）。省略 <user> 时为当前账号。 */
+export async function userFollowers(ctx: HandlerContext): Promise<{ data: User[]; page: Page }> {
+  const userId = resolveSelfOrOther(ctx, ctx.args.user, '粉丝列表')
+  if (!userId) throw new CatbusError('USAGE', '缺少用户参数', {})
+  const client = new DewuClient(ctx)
+  const limit = typeof ctx.options.limit === 'number' ? ctx.options.limit : PAGE_DEFAULT
+  const r = await api.fansList(client, userId, { limit, lastId: ctx.cursor ?? undefined })
+  const users = userRelationEntries(r).map((e) => userRelationItem(e, e))
+  const { nextCursor } = feedListPageInfo(r)
+  const hasMore = nextCursor != null && users.length > 0
+  return paged(users, nextCursor, hasMore)
+}
+
+// ------------------------------------------------------------ 搜索发现词（lexicon，走桥）
+
+/** 搜索联想（POST /api/v1/app/search/lexicon/v2/suggestion，走桥）。body 字段照 App 反编译。 */
+export async function keywordSuggest(ctx: HandlerContext): Promise<Keyword[]> {
+  const kw = String(ctx.args.prefix ?? '').trim()
+  if (!kw) throw new CatbusError('USAGE', '缺少输入的前缀', { hint: 'catbus dewu keyword suggest <前缀>' })
+  const r = await bridgeIdentityRequest(ctx, {
+    path: '/api/v1/app/search/lexicon/v2/suggestion',
+    body: { title: kw, contentGuideType: '0', suggestSource: 'search', searchSource: 'search', ext: {} },
+  })
+  return suggestionKeywords(r)
+}
+
+/** 热搜词（GET /api/v1/app/search/lexicon/v1/rank_words，走桥；App 搜索页的热榜）。 */
+export async function keywordHot(ctx: HandlerContext): Promise<Keyword[]> {
+  const r = await bridgeIdentityRequest(ctx, { path: '/api/v1/app/search/lexicon/v1/rank_words', method: 'GET' })
+  return rankKeywords(r)
+}
+
+// ------------------------------------------------------------ 相似商品（similar-spu-list，走桥）
+
+/** 相似商品 / 同款推荐（POST /api/v1/app/index/ice/similar/similar-spu-list，走桥）。 */
+export async function itemRelated(ctx: HandlerContext): Promise<{ data: Item[]; page: Page }> {
+  const id = parseGoodsId(String(ctx.args.item ?? ''))
+  if (!id) {
+    throw new CatbusError('USAGE', '参数不是商品 id 或商品页链接', {
+      hint: '商品 id（spuId）或 https://www.dewu.com/router/goods/Index?productId=<id>',
+    })
+  }
+  const r = await bridgeIdentityRequest(ctx, {
+    path: '/api/v1/app/index/ice/similar/similar-spu-list',
+    body: { spuId: NUMERIC_RE.test(id) ? Number(id) : id },
+  })
+  // 响应没有翻页游标，一次取全
+  return paged(similarEntries(r).map((e) => searchGoodsItem(e, e)), null, false)
 }
