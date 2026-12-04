@@ -1,15 +1,16 @@
 import { createReadStream, statSync } from 'node:fs'
+import { pipeline } from 'node:stream'
 import { ZipFile } from 'yazl'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { AbortedError, runCatbus } from './runner.js'
+import { AbortedError, runCatbus, stopRunner } from './runner.js'
 import { BodyTooLargeError, readJson } from './body.js'
 import { proxyMedia } from './media.js'
-import { handleLive } from './live.js'
-import { handleSubs, initSubs } from './subscriptions.js'
+import { handleLive, stopAllLive } from './live.js'
+import { handleSubs, initSubs, stopSubs } from './subscriptions.js'
 import { platformFilters } from './filters.js'
-import { DeliveryError, DownloadError, clearFinished, initDownloads, itemRef, listBatches, prepareDelivery, removeRecord, retryFailed, startBatch, type Delivery } from './download.js'
+import { DeliveryError, DownloadError, clearFinished, initDownloads, itemRef, listBatches, prepareDelivery, removeRecord, retryFailed, startBatch, stopDownloads, type Delivery } from './download.js'
 import { SettingsError, getSettings, putSettings } from './settings.js'
-import { ACCOUNT, LoginError, buildLogin, buildLogout, buildUse, cancel, getSession, loginInfo, publicSession, runOnce, startQrcode, type LoginRequest } from './login.js'
+import { ACCOUNT, LoginError, buildLogin, buildLogout, buildUse, cancel, getSession, loginInfo, publicSession, runOnce, startQrcode, stopAllLogins, type LoginRequest } from './login.js'
 
 /**
  * WebUI 的 bridge（AGENTS.md 7.9）：浏览器 POST /api/catbus {argv}，这里用子进程跑 catbus 并原样返回信封。
@@ -232,7 +233,7 @@ function validateMteam(resource: string | undefined, action: string | undefined,
 }
 
 export function validateArgv(argv: unknown): string[] {
-  if (!Array.isArray(argv) || !argv.every((a) => typeof a === 'string' && SAFE_VALUE.test(a))) {
+  if (!Array.isArray(argv) || argv.length === 0 || !argv.every((a) => typeof a === 'string' && SAFE_VALUE.test(a))) {
     throw new Error('argv 必须是非空字符串数组')
   }
   const args = argv as string[]
@@ -245,7 +246,7 @@ export function validateArgv(argv: unknown): string[] {
   if (platform === RAIL_PLATFORM) return validateRail(resource, action, rest)
   if (platform === MTEAM_PLATFORM && Object.hasOwn(MTEAM_COMMANDS, `${resource} ${action}`)) return validateMteam(resource, action, rest)
   const cmd = `${resource} ${action}`
-  const allowed = READ_COMMANDS[cmd]
+  const allowed = Object.hasOwn(READ_COMMANDS, cmd) ? READ_COMMANDS[cmd] : undefined
   if (!allowed) throw new Error(`WebUI 暂不开放命令：${resource} ${action}`)
   const rules = { ...(COMMAND_RULES[cmd] ?? {}), ...(platform === MAOYAN ? (MAOYAN_OPTIONS[cmd] ?? {}) : {}) }
   const flags = [
@@ -299,6 +300,7 @@ export function validateArgv(argv: unknown): string[] {
     options.push('-a', acc)
     rest.splice(0, 2)
   }
+  const seen = new Set<string>()
   for (let i = 0; i < rest.length; i += 2) {
     const opt = rest[i]!
     if (flags.includes(opt)) {
@@ -306,11 +308,14 @@ export function validateArgv(argv: unknown): string[] {
       i -= 1
       continue
     }
+    if (seen.has(opt)) throw new Error(`不允许的选项：${opt}`)
+    seen.add(opt)
     const val = rest[i + 1]
     const rule = (Object.hasOwn(rules, opt) ? rules[opt] : undefined) ?? (allowed.includes(opt) ? MTEAM_FILTER_VALUES[opt] : undefined)
     if ((!allowed.includes(opt) && !rule) || val === undefined || val.startsWith('-')) {
       throw new Error(`不允许的选项：${opt}`)
     }
+    if (opt === '--limit' && !pageLimit(val)) throw new Error(`选项取值不合法：${opt}`)
     if (rule && !rule(val)) throw new Error(`选项取值不合法：${opt}`)
     options.push(opt, val)
   }
@@ -346,6 +351,8 @@ function bridgeError(message: string): string {
 }
 
 function sameOrigin(req: IncomingMessage): boolean {
+  const site = req.headers['sec-fetch-site']
+  if (site === 'cross-site' || site === 'same-site') return false
   const origin = req.headers.origin
   if (!origin) return true
   try {
@@ -357,7 +364,7 @@ function sameOrigin(req: IncomingMessage): boolean {
 
 /** 登录接口：GET methods、POST start、GET session、POST cancel、POST use（AGENTS.md 7.9） */
 async function handleLogin(req: IncomingMessage, res: ServerResponse) {
-  const url = new URL(req.url ?? '/', 'http://localhost')
+  const url = new URL((req.url ?? '/').replace(/^\/+/, '/'), 'http://localhost')
   const [, action, id] = url.pathname.split('/')
   try {
     if (req.method === 'GET' && action === 'methods') {
@@ -395,7 +402,7 @@ async function handleLogin(req: IncomingMessage, res: ServerResponse) {
  * 以及交给浏览器的 GET / HEAD `/<batch>/file[?item=<id>...]`、`/<batch>/<item>/file`。
  */
 async function handleDownload(req: IncomingMessage, res: ServerResponse) {
-  const url = new URL(req.url ?? '/', 'http://localhost')
+  const url = new URL((req.url ?? '/').replace(/^\/+/, '/'), 'http://localhost')
   const parts = url.pathname.split('/').slice(1)
   if (parts.at(-1) === 'file' && (parts.length === 2 || parts.length === 3)) return void serveDelivery(req, res, parts, url.searchParams.getAll('item'))
   const action = parts[0]
@@ -452,7 +459,7 @@ async function serveDelivery(req: IncomingMessage, res: ServerResponse, parts: s
     if (req.method === 'HEAD') return void res.end()
     const stream = createReadStream(file.path!)
     stream.on('error', () => res.destroy())
-    stream.pipe(res)
+    pipeline(stream, res, () => {})
     return
   }
   if (req.method === 'HEAD') return void res.end()
@@ -464,7 +471,7 @@ async function serveDelivery(req: IncomingMessage, res: ServerResponse, parts: s
   // 打包途中文件被删等：响应已经开始，只能断开
   zip.on('error', () => res.destroy())
   zip.outputStream.on('error', () => res.destroy())
-  zip.outputStream.pipe(res)
+  pipeline(zip.outputStream, res, () => {})
   zip.end()
 }
 
@@ -494,16 +501,20 @@ export interface BridgeOptions {
 
 export type Handler = (req: IncomingMessage, res: ServerResponse) => boolean
 
-/** 返回一个 handler：处理 /api/* 并返回 true，其余路径返回 false 交给调用方 */
-export function createBridge(options: BridgeOptions = {}): Handler {
+/** 返回一个 handler（也有 .cleanup 方法）：处理 /api/* 并返回 true，其余路径返回 false 交给调用方 */
+export function createBridge(options: BridgeOptions = {}): Handler & { cleanup: () => void } {
   // 读下载记录、清理过期的临时文件（AGENTS.md 7.9）
   if (!options.demo) {
     initDownloads()
     // 订阅：读订阅并开始定时检查（AGENTS.md 7.9「订阅」）
     initSubs()
   }
-  return (req, res) => {
-    const path = (req.url ?? '/').split('?')[0]!
+  // handler 里漏掉的异常只记一行，不让它变成 unhandledRejection 弄崩服务
+  const catchErr = (p: Promise<unknown>) => p.catch((e) => {
+    process.stderr.write(`[catbus] unhandled bridge error: ${(e as Error).message}\n`)
+  })
+  const handler: Handler = (req, res) => {
+    const path = (req.url ?? '/').replace(/^\/+/, '/').split('?')[0]!
     if (path !== '/api' && !path.startsWith('/api/')) return false
     // 筛选能力只是注册表里的公开信息，演示模式下也放行（页面同样要据此置灰）
     if (path === '/api/filters') {
@@ -527,32 +538,40 @@ export function createBridge(options: BridgeOptions = {}): Handler {
     }
     // 子路由：去掉前缀，与原来挂在 Vite middlewares 上时一致
     const sub = (prefix: string) => {
-      req.url = (req.url ?? '/').slice(prefix.length) || '/'
+      req.url = ((req.url ?? '/').replace(/^\/+/, '/').slice(prefix.length) || '/').replace(/^\/+/, '/')
     }
     if (path === '/api/login' || path.startsWith('/api/login/')) {
       sub('/api/login')
-      void handleLogin(req, res)
+      catchErr(handleLogin(req, res))
     } else if (path === '/api/download' || path.startsWith('/api/download/')) {
       sub('/api/download')
-      void handleDownload(req, res)
+      catchErr(handleDownload(req, res))
     } else if (path === '/api/settings') {
-      void handleSettings(req, res)
+      catchErr(handleSettings(req, res))
     } else if (path === '/api/live' || path.startsWith('/api/live/')) {
       sub('/api/live')
-      void handleLive(req, res)
+      catchErr(handleLive(req, res))
     } else if (path === '/api/subs' || path.startsWith('/api/subs/')) {
       sub('/api/subs')
-      void handleSubs(req, res)
+      catchErr(handleSubs(req, res))
     } else if (path === '/api/media') {
       sub('/api/media')
-      void proxyMedia(req, res)
+      catchErr(proxyMedia(req, res))
     } else if (path === '/api/catbus') {
-      void handleCatbus(req, res)
+      catchErr(handleCatbus(req, res))
     } else {
       send(res, 404, bridgeError('未知的接口'))
     }
     return true
   }
+  const cleanup = () => {
+    stopAllLive()
+    stopAllLogins()
+    stopDownloads()
+    stopSubs()
+    stopRunner()
+  }
+  return Object.assign(handler, { cleanup })
 }
 
 async function handleCatbus(req: IncomingMessage, res: ServerResponse) {

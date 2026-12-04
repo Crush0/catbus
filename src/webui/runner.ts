@@ -87,22 +87,37 @@ function terminate(child: ChildProcess) {
   child.once('exit', () => clearTimeout(timer))
 }
 
+const activeChildren = new Set<ChildProcess>()
+
+export function stopRunner(): void {
+  for (const child of [...activeChildren]) terminate(child)
+  activeChildren.clear()
+}
+
 function spawnCli(argv: string[], signal?: AbortSignal): Promise<string> {
   const { file, prefix } = resolveCli()
   // 全局选项放在最前面，避免落到 `--` 之后被当成关键词
   const full = [...prefix, '-o', 'json', '-q', ...argv]
   return new Promise((resolve, reject) => {
     let aborted = false
+    let timedOut = false
     // 回调在子进程退出、输出流关闭之后才调用，名额在这之后才释放
     const child = execFile(file, full, { maxBuffer: 32 * 1024 * 1024 }, (err, stdout) => {
+      activeChildren.delete(child)
       clearTimeout(timer)
       signal?.removeEventListener('abort', onAbort)
       if (aborted) return reject(new AbortedError())
+      if (timedOut) return reject(new Error('catbus 执行超时'))
       // catbus 出错时退出码非 0，但 stdout 仍然是一个信封
       if (stdout.trim()) return resolve(stdout)
       reject(err ?? new Error('catbus 没有输出'))
     })
-    const timer = setTimeout(() => terminate(child), TIMEOUT_MS)
+    activeChildren.add(child)
+    const timer = setTimeout(() => {
+      timedOut = true
+      terminate(child)
+    }, TIMEOUT_MS)
+    timer.unref()
     const onAbort = () => {
       aborted = true
       terminate(child)
@@ -112,12 +127,25 @@ function spawnCli(argv: string[], signal?: AbortSignal): Promise<string> {
   })
 }
 
+/** Cache for `version` and `platforms` envelopes when running in-process */
+const lightCache = new Map<string, string>()
+
 /** 排队运行一条 catbus 命令，返回 stdout 上的信封；signal 中止时 reject AbortedError */
 export async function runCatbus(argv: string[], signal?: AbortSignal): Promise<string> {
+  // Cache version/platforms when not using an external binary
+  if (!process.env.CATBUS_BIN && isLight(argv) && argv.length === 1) {
+    const key = argv[0]!
+    const cached = lightCache.get(key)
+    if (cached) return cached
+  }
   const pool = isLight(argv) ? light : main
   await pool.acquire(signal)
   try {
-    return await spawnCli(argv, signal)
+    const result = await spawnCli(argv, signal)
+    if (!process.env.CATBUS_BIN && isLight(argv) && argv.length === 1) {
+      lightCache.set(argv[0]!, result)
+    }
+    return result
   } finally {
     pool.release()
   }
