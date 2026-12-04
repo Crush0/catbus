@@ -3,8 +3,19 @@ import type { CatbusError, Item } from './types'
 import { BridgeError } from './client'
 import { t } from '@/i18n'
 import type { CommentLimit, ExportFormat, ReplyLimit } from '@/stores/settings'
-import { demoExport, demoText } from './mock/export'
-import { mockQbit } from './mock/mteam'
+
+/** 演示数据按需加载 */
+const demoExportMod = () => import('./mock/export')
+const demoMteamMod = () => import('./mock/mteam')
+
+/** 缓存已加载的演示模块（demoTick 是同步回调，不能 await） */
+let _exportMod: Awaited<ReturnType<typeof demoExportMod>> | null = null
+let _mteamMod: Awaited<ReturnType<typeof demoMteamMod>> | null = null
+async function ensureDemoMods() {
+  const [e, m] = await Promise.all([demoExportMod(), demoMteamMod()])
+  _exportMod = e
+  _mteamMod = m
+}
 
 // 与 server/download.ts 的结构一致
 export type ItemStatus = 'queued' | 'running' | 'done' | 'failed'
@@ -112,7 +123,7 @@ const retried = new Set<string>()
 function demoPush(b: Batch, it: DownloadItem): Partial<DownloadItem> {
   const q = b.opts!.qbit!
   const done = demoDone(b, it)
-  const status = mockQbit(it.id, retried.has(it.id) ? 1 : 0)
+  const status = _mteamMod!.mockQbit(it.id, retried.has(it.id) ? 1 : 0)
   const qbit: ItemQbit = { status, category: q.category, savepath: q.savepath, paused: q.paused, code: null, http_status: null }
   if (status !== 'failed') return { status: 'done', ...done, qbit }
   return {
@@ -145,14 +156,15 @@ function demoDone(b: Batch, it: DownloadItem): Pick<DownloadItem, 'files' | 'dat
   const files = o?.media === false ? [] : [`${it.dir}/${b.platform}_${it.id}_1.jpg`]
   if (!o?.meta) return { files, data: null, got: { media: files.length, meta: false, comments: null, replies: 0, truncated: false } }
   const data = `${it.dir}/${b.platform}_${it.id}.json`
-  const doc = demoExport(b.platform, it, o)
+  const doc = _exportMod!.demoExport(b.platform, it, o)
   const replies = doc.comments.reduce((n, c) => n + c.replies.length, 0)
   return { files: [...files, data], data, got: { media: files.length, meta: true, comments: o.comments ? doc.comments.length : null, replies, truncated: doc.comments_truncated } }
 }
 
 /** 演示的进度定时器：第一次在演示模式下开始下载时才启动（这时 pinia 早已激活），不在模块加载时就跑 */
 let ticker: ReturnType<typeof setInterval> | undefined
-function startDemoTicker() {
+async function startDemoTicker() {
+  await ensureDemoMods()
   ticker ??= setInterval(() => isDemo() && demoTick(), 700)
 }
 
@@ -257,6 +269,7 @@ export const downloadApi = {
       const picked = b.items.filter((it) => (it.status === 'done' || pushFailedWithFiles(it)) && (item != null ? it.id === item : !only?.length || only.includes(it.id)))
       // 下了信息：按格式在页面里生成导出文件（xlsx 不进前端包，退化成 json）
       if (b.opts?.meta) {
+        const { demoExport, demoText } = await demoExportMod()
         const docs = picked.map((it) => demoExport(b.platform, it, b.opts!))
         const asText = b.opts.format === 'txt'
         const body = asText ? docs.map(demoText).join('\n\n') : JSON.stringify(docs.length === 1 ? docs[0] : docs, null, 2)

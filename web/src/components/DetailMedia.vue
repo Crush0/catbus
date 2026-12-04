@@ -143,7 +143,7 @@ watch(
 const embed = computed(() => {
   if (!isVideo.value) return null
   if (props.platform === 'bilibili' && bili.value.kind === 'embed' && /^BV[0-9A-Za-z]{10}$/.test(props.item.id)) {
-    return `https://player.bilibili.com/player.html?bvid=${props.item.id}&autoplay=1&high_quality=1&danmaku=1}`
+    return `https://player.bilibili.com/player.html?bvid=${props.item.id}&autoplay=1&high_quality=1&danmaku=1`
   }
   if (props.platform === 'youtube' && /^[\w-]{11}$/.test(props.item.id)) {
     return `https://www.youtube.com/embed/${props.item.id}?autoplay=1&rel=0&playsinline=1`

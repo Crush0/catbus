@@ -1,7 +1,8 @@
-import { mockConversations, mockMessages, mockNoticeCount, mockNotices } from './mock'
 import type { Conversation, Envelope, Message, Notice, NoticeCount } from './types'
 import { isDemo } from '@/stores/source'
 import { call } from './client'
+
+const demo = () => import('./mock/inbox')
 
 /**
  * 收件箱（AGENTS.md 7.9「通知与私信」）：notice list / count、msg list / history，全部只读。
@@ -31,16 +32,16 @@ function paged(argv: string[], o: PageOpts): string[] {
 
 export async function listNotices(platform: string, o: PageOpts): Promise<Envelope<Notice[]>> {
   if (isDemo()) {
-    await wait(500)
-    return mockNotices(platform, offsetOf(o.cursor), o.limit)
+    const [m] = await Promise.all([demo(), wait(500)])
+    return m.mockNotices(platform, offsetOf(o.cursor), o.limit)
   }
   return call<Notice[]>(paged([platform, 'notice', 'list'], o), o.signal)
 }
 
 export async function getNoticeCount(platform: string, account?: string | null, signal?: AbortSignal): Promise<Envelope<NoticeCount>> {
   if (isDemo()) {
-    await wait(300)
-    return mockNoticeCount(platform)
+    const [m] = await Promise.all([demo(), wait(300)])
+    return m.mockNoticeCount(platform)
   }
   const argv = [platform, 'notice', 'count']
   if (account) argv.push('-a', account)
@@ -49,16 +50,16 @@ export async function getNoticeCount(platform: string, account?: string | null, 
 
 export async function listConversations(platform: string, o: PageOpts): Promise<Envelope<Conversation[]>> {
   if (isDemo()) {
-    await wait(450)
-    return mockConversations(platform, o.account ?? null, offsetOf(o.cursor), o.limit)
+    const [m] = await Promise.all([demo(), wait(450)])
+    return m.mockConversations(platform, o.account ?? null, offsetOf(o.cursor), o.limit)
   }
   return call<Conversation[]>(paged([platform, 'msg', 'list'], o), o.signal)
 }
 
 export async function listMessages(platform: string, conversation: string, o: PageOpts): Promise<Envelope<Message[]>> {
   if (isDemo()) {
-    await wait(450)
-    return mockMessages(platform, o.account ?? null, conversation, offsetOf(o.cursor), o.limit)
+    const [m] = await Promise.all([demo(), wait(450)])
+    return m.mockMessages(platform, o.account ?? null, conversation, offsetOf(o.cursor), o.limit)
   }
   return call<Message[]>(paged([platform, 'msg', 'history', conversation], o), o.signal)
 }

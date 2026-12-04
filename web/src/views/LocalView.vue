@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { flyItems } from '@/composables/flyToDownloads'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Bookmark, Check, Clock, Download, FolderInput, Layers, Menu, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-vue-next'
 import SelectionActions from '@/components/SelectionActions.vue'
@@ -14,6 +14,7 @@ import { useSelectionStore } from '@/stores/selection'
 import { useDownloadsStore } from '@/stores/downloads'
 import { useNavStore } from '@/stores/nav'
 import { toast } from '@/stores/toast'
+import { errorText } from '@/api/client'
 import { commentsSupported } from '@/composables/useCommentsSupport'
 import { useBreakpoint } from '@/composables/useBreakpoint'
 import { platformById } from '@/data/platforms'
@@ -136,6 +137,29 @@ async function onImport(e: Event) {
 
 // ---------- 批量操作 ----------
 const moveOpen = ref(false)
+const moveRef = ref<HTMLElement>()
+function onMoveDown(e: PointerEvent) {
+  if (moveOpen.value && moveRef.value && !moveRef.value.contains(e.target as Node)) moveOpen.value = false
+}
+function onMoveKey(e: KeyboardEvent) {
+  if (moveOpen.value && e.key === 'Escape') {
+    e.stopPropagation()
+    moveOpen.value = false
+  }
+}
+watch(moveOpen, (open) => {
+  if (open) {
+    addEventListener('pointerdown', onMoveDown, true)
+    addEventListener('keydown', onMoveKey, true)
+  } else {
+    removeEventListener('pointerdown', onMoveDown, true)
+    removeEventListener('keydown', onMoveKey, true)
+  }
+})
+onBeforeUnmount(() => {
+  removeEventListener('pointerdown', onMoveDown, true)
+  removeEventListener('keydown', onMoveKey, true)
+})
 const removeConfirm = ref(false)
 const picked = () => sel.pick(items.value)
 const pickedKeys = () => picked().map((it) => keyOf(platformOf(it), it.id))
@@ -153,7 +177,10 @@ function removePicked() {
   sel.none()
   toast(t('local.bulk.removed', { n }, n))
 }
-watch(() => sel.count, () => (removeConfirm.value = false))
+watch(() => sel.count, () => {
+  removeConfirm.value = false
+  moveOpen.value = false
+})
 /** 下载：按平台各建一批 */
 async function downloadSelected() {
   const from = document.activeElement
@@ -168,7 +195,7 @@ async function downloadSelected() {
     void flyItems(list0, from)
     sel.none()
   } catch (e) {
-    alert((e as Error).message)
+    toast(errorText(e), 3200)
   }
 }
 
@@ -278,7 +305,7 @@ const groupIcon = (id: string | null) => (id === null ? Layers : id === LATER ? 
         <div v-if="sel.active" class="bulk glass">
           <span class="mono">{{ t('local.bulk.count', { n: sel.count }, sel.count) }}</span>
           <div class="spacer" />
-          <div class="move">
+          <div ref="moveRef" class="move">
             <GlassButton class="io-btn" :class="{ 'is-on': moveOpen }" :aria-expanded="moveOpen" @click="moveOpen = !moveOpen"><FolderInput :size="14" />{{ t('local.bulk.move') }}</GlassButton>
             <div v-if="moveOpen" class="move-menu glass" role="menu">
               <button v-for="g in local.allGroups" :key="g.id" type="button" role="menuitem" class="g" @click="moveTo(g.id)">{{ g.name }}</button>

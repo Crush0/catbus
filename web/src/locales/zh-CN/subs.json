@@ -54,5 +54,9 @@
     "checkedNew": "有 {n} 条新内容",
     "checkedNone": "暂时没有新内容",
     "resumed": "{platform}的订阅已恢复"
+  },
+  "notify": {
+    "title": "{platform} ·「{name}」有新内容",
+    "body": "发现 {n} 条新内容：{title}"
   }
 }

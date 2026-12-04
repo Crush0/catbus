@@ -16,6 +16,8 @@ import { useDiscoverStore } from '@/stores/discover'
 import { useSelectionStore } from '@/stores/selection'
 import { useDownloadsStore } from '@/stores/downloads'
 import { useNavStore } from '@/stores/nav'
+import { toast } from '@/stores/toast'
+import { errorText } from '@/api/client'
 import { commentsSupported } from '@/composables/useCommentsSupport'
 import { openLogin } from '@/stores/login'
 import { openVerify } from '@/stores/verify'
@@ -99,7 +101,7 @@ async function downloadSelected() {
     void flyItems(picked, from)
     sel.none()
   } catch (e) {
-    alert((e as Error).message)
+    toast(errorText(e), 3200)
   }
 }
 const settings = useSettingsStore()

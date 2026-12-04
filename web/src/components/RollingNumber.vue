@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { number } from '@/composables/format'
 
 /**
@@ -26,6 +26,7 @@ watch(
     timer = setTimeout(() => (trend.value = null), 700)
   },
 )
+onBeforeUnmount(() => { if (timer) clearTimeout(timer) })
 </script>
 
 <template>

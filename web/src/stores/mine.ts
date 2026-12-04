@@ -1,9 +1,8 @@
 import { defineStore } from 'pinia'
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, shallowRef, watch } from 'vue'
 import { getUser } from '@/api/author'
 import { isAbort } from '@/api/client'
 import { MINE_TABS, isNested, listFolderItems, listFolders, listMine, type MineTab } from '@/api/mine'
-import { MOCK_MINE } from '@/api/mock/mine'
 import type { CatbusError, Envelope, Folder, Item, User } from '@/api/types'
 import { closeOverlays, mineRoute, parseMinePath, type MineRoute } from './route'
 import { isDemo } from './source'
@@ -50,11 +49,16 @@ export const useMineStore = defineStore('mine', () => {
   const active = computed(() => route.value != null)
   const platform = computed(() => route.value?.platform ?? '')
 
+  const demoMine = shallowRef<Record<string, string[]> | null>(null)
   /** 平台「我的」页可用的标签；M-Team 有自己的页，不在这里 */
   function tabsOf(id: string): MineTab[] {
     if (id === MTEAM_ID) return []
-    const caps = discover.filters?.[id]?.mine ?? (isDemo() ? MOCK_MINE[id] : undefined) ?? []
-    return MINE_TABS.filter((t) => caps.includes(t))
+    let caps = discover.filters?.[id]?.mine
+    if (!caps && isDemo()) {
+      if (!demoMine.value) void import('@/api/mock/mine').then((m) => (demoMine.value = m.MOCK_MINE))
+      caps = demoMine.value?.[id]
+    }
+    return MINE_TABS.filter((t) => (caps ?? []).includes(t))
   }
   /** 有「我的」页（含 M-Team 自己的那一页）：侧栏据此展开「发现 / 我的」 */
   const hasMine = (id: string) => id === MTEAM_ID || tabsOf(id).length > 0
@@ -233,6 +237,7 @@ export const useMineStore = defineStore('mine', () => {
     go({ platform: id, tab: null, sub: null })
   }
   function leave() {
+    useMteamStore().leave()
     if (!route.value) return
     route.value = null
     selection.none()
@@ -266,7 +271,7 @@ export const useMineStore = defineStore('mine', () => {
     (p) => route.value && p !== route.value.platform && leave(),
   )
   // 账号读到之后（打开页面时）、换了浏览账号、登录后：按新账号补齐
-  watch([account, hasAccount, () => discover.filters], () => route.value && ensure())
+  watch([account, hasAccount, () => discover.filters, demoMine], () => route.value && ensure())
 
   const busy = computed(() => Boolean(page.value?.loading || folderList.value?.loading))
   /** 详情卡片翻页：当前列表 */

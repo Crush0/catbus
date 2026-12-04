@@ -1,11 +1,12 @@
-import { mockDanmaku, mockMedia, mockSubtitles } from './mock/extras'
-import { mockLive } from './mock/live'
 import { call } from './client'
 import type { Danmaku, Envelope, Item, Live, Media, Subtitle } from './types'
 import { isDemo } from '@/stores/source'
 
 /** 详情卡片的字幕、弹幕、媒体链接，直播间头部（AGENTS.md 7.9） */
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+/** 演示数据按需加载 */
+const demoExtras = () => import('./mock/extras')
+const demoLive = () => import('./mock/live')
 
 function itemArgv(platform: string, resource: string, action: string, ref: string, account?: string | null) {
   const argv = [platform, resource, action, ref]
@@ -14,17 +15,17 @@ function itemArgv(platform: string, resource: string, action: string, ref: strin
 }
 
 export async function listSubtitles(platform: string, item: Item, account?: string | null): Promise<Envelope<Subtitle[]>> {
-  if (isDemo()) return wait(400).then(() => mockSubtitles(item))
+  if (isDemo()) return wait(400).then(() => demoExtras()).then((m) => m.mockSubtitles(item))
   return call<Subtitle[]>(itemArgv(platform, 'item', 'subtitles', item.url || item.id, account))
 }
 
 export async function listDanmaku(platform: string, item: Item, account?: string | null): Promise<Envelope<Danmaku[]>> {
-  if (isDemo()) return wait(450).then(() => mockDanmaku(item))
+  if (isDemo()) return wait(450).then(() => demoExtras()).then((m) => m.mockDanmaku(item))
   return call<Danmaku[]>(itemArgv(platform, 'danmaku', 'list', item.url || item.id, account))
 }
 
 export async function listMedia(platform: string, item: Item, account?: string | null): Promise<Envelope<Media[]>> {
-  if (isDemo()) return wait(300).then(() => mockMedia(item))
+  if (isDemo()) return wait(300).then(() => demoExtras()).then((m) => m.mockMedia(item))
   return call<Media[]>(itemArgv(platform, 'item', 'media', item.url || item.id, account))
 }
 
@@ -46,7 +47,7 @@ export async function getRawDanmaku(platform: string, item: Item, account?: stri
 }
 
 export async function getLive(platform: string, room: string, account?: string | null, signal?: AbortSignal): Promise<Envelope<Live>> {
-  if (isDemo()) return wait(400).then(() => mockLive(platform, room))
+  if (isDemo()) return wait(400).then(() => demoLive()).then((m) => m.mockLive(platform, room))
   return call<Live>(itemArgv(platform, 'live', 'get', room, account), signal)
 }
 

@@ -1,6 +1,5 @@
 import { ref } from 'vue'
 import { listRelated, loadFilters } from '@/api/client'
-import { MOCK_RELATED_PLATFORMS } from '@/api/mock/content'
 import type { Item } from '@/api/types'
 import { isDemo } from '@/stores/source'
 
@@ -17,10 +16,13 @@ const supported = ref<Record<string, boolean> | null>(null)
 let probing: Promise<void> | null = null
 
 function probe() {
-  probing ??= loadFilters().then((all) => {
+  probing ??= loadFilters().then(async (all) => {
     const out: Record<string, boolean> = {}
     if (all) for (const [id, f] of Object.entries(all)) out[id] = Boolean(f.related)
-    else if (isDemo()) for (const id of MOCK_RELATED_PLATFORMS) out[id] = true
+    else if (isDemo()) {
+      const { MOCK_RELATED_PLATFORMS } = await import('@/api/mock/content')
+      for (const id of MOCK_RELATED_PLATFORMS) out[id] = true
+    }
     supported.value = out
   })
   return probing

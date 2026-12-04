@@ -19,7 +19,7 @@ import GlassButton from '@/components/ui/GlassButton.vue'
 import { toCommand } from '@/composables/command'
 import { getRawItem } from '@/api/raw'
 import { useSettingsStore } from '@/stores/settings'
-import { getItem, isAbort, listComments, imgSrc } from '@/api/client'
+import { getItem, isAbort, listComments, imgSrc, errorText } from '@/api/client'
 import BookmarkButton from '@/components/local/BookmarkButton.vue'
 import { useLocalStore } from '@/stores/local'
 import { flyToDownloads } from '@/composables/flyToDownloads'
@@ -154,7 +154,7 @@ async function download() {
     dlTimer = window.setTimeout(() => (dl.value = 'idle'), 2400)
   } catch (e) {
     dl.value = 'idle'
-    alert((e as Error).message)
+    toastMsg(errorText(e), 3200)
   }
 }
 

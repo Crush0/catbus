@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, onBeforeUnmount } from 'vue'
 import PixelBackground from '@/components/PixelBackground.vue'
 import AmbientBlobs from '@/components/AmbientBlobs.vue'
 import AppSidebar from '@/components/AppSidebar.vue'
@@ -14,6 +14,8 @@ import { useMteamStore } from '@/stores/mteam'
 import { useAuthorStore } from '@/stores/author'
 import { useRailStore } from '@/stores/rail'
 import AppToast from '@/components/AppToast.vue'
+import { toast } from '@/stores/toast'
+import { errorText } from '@/api/client'
 import LazyMount from '@/components/lazy/LazyMount.vue'
 import {
   LazyAuthorView, LazyRailView, LazyMteamMeView, LazyMineView, LazyLocalView, LazyLiveView, LazySubsView, LazyInboxView,
@@ -50,7 +52,8 @@ const subs = useSubsStore()
 useSeenStore()
 /** 盖着发现页的页 */
 const covered = computed(() => author.active || rail.active || me.active || mine.active || local.active || subs.active || live.active || inbox.active)
-const settings = useSettingsStore().settings
+const settingsStore = useSettingsStore()
+const settings = settingsStore.settings
 // 「减少动效」「人浪动效」两项设置接到 motion.ts（立即生效）
 bindMotionSettings()
 
@@ -101,7 +104,7 @@ async function removeAccount(platform: string, account: string, done: (ok: boole
     done(true)
   } catch (e) {
     done(false)
-    alert((e as Error).message)
+    toast(errorText(e), 3200)
   }
 }
 
@@ -109,11 +112,13 @@ async function setDefault(platform: string, account: string) {
   try {
     await d.setDefault(platform, account)
   } catch (e) {
-    alert((e as Error).message)
+    toast(errorText(e), 3200)
   }
 }
 
+const openSettingsHandler = () => { settingsStore.show() }
 onMounted(async () => {
+  window.addEventListener('catbus:open-settings', openSettingsHandler)
   // 手机上侧栏是收起的抽屉，不做入场动画；结束后清掉 transform，别挡住抽屉自己的位移
   if (!matchMedia(MQ.phone).matches) {
     animateFrom(
@@ -136,6 +141,9 @@ onMounted(async () => {
   if (author.active) author.load()
   // 首屏之后空闲时预取常用浮层的代码：第一次打开时不用等，进场动画照常
   prefetchWhenIdle([LazyDetailCard.load, LazyLoginDialog.load, LazyDownloadPanel.load, LazySettingsDialog.load, LazyLightbox.load, LazyVerifyDialog.load, LazyGroupMenu.load])
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('catbus:open-settings', openSettingsHandler)
 })
 </script>
 

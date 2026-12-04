@@ -54,5 +54,9 @@
     "checkedNew": "新着 {n} 件",
     "checkedNone": "まだ新着はありません",
     "resumed": "{platform}の購読を再開しました"
+  },
+  "notify": {
+    "title": "{platform}・「{name}」に新着",
+    "body": "新着 {n} 件：{title}"
   }
 }

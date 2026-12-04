@@ -122,10 +122,7 @@ const current = computed(() => (props.railPage ? RAIL.id : props.subsPage ? SUBS
 /** 聚合模式下 12306 不参与聚合（置灰）；在查询页上「单一 / 聚合」开关置灰 */
 const railOff = computed(() => (aggregate.value ? t('rail.nav.noAggregate') : null))
 
-/** 选中块跟着当前渠道滑动 */
-function place(instant = false, scroll = true) {
-  const el = list.value?.querySelector<HTMLElement>(`[data-id="${current.value}"]`)
-  if (!el || !highlight.value) return
+function targetY(el: HTMLElement): number {
   // 正在收起的子项（上一个渠道的「发现 / 我的」）还占着高度：按收起之后的位置算，选中块直接滑到终点
   // （连同它在列表里占的那一份 gap）
   let y = el.offsetTop
@@ -133,15 +130,27 @@ function place(instant = false, scroll = true) {
   list.value!.querySelectorAll<HTMLElement>('.subnav.leaving').forEach((s) => {
     if (s.offsetTop < el.offsetTop) y -= s.offsetHeight + (parseFloat(getComputedStyle(s).marginBottom) || 0) + gap
   })
-  // 滑完再量一次：滑动途中布局还在变（子项展开 / 收起），终点有偏差就补齐
-  const settle = () => {
-    const h = highlight.value
-    if (h && Math.abs((gsap.getProperty(h, 'y') as number) - el.offsetTop) > 0.5) gsap.set(h, { y: el.offsetTop, height: el.offsetHeight })
+  return y
+}
+
+/** 选中块跟着当前渠道滑动 */
+function place(instant = false, scroll = true) {
+  const el = list.value?.querySelector<HTMLElement>(`[data-id="${current.value}"]`)
+  if (!el || !highlight.value) return
+  const y = targetY(el)
+  if (instant) {
+    // 立即对齐时先停掉还在跑的滑动：否则它会滑到旧位置（例如展开 M-Team 子项后行高变了）
+    gsap.killTweensOf(highlight.value)
+    gsap.set(highlight.value, { y, height: el.offsetHeight, opacity: 1 })
+  } else {
+    // 滑完再量一次：滑动途中布局还在变（子项展开 / 收起），终点有偏差就补齐
+    const settle = () => {
+      const h = highlight.value
+      const next = targetY(el)
+      if (h && Math.abs((gsap.getProperty(h, 'y') as number) - next) > 0.5) gsap.set(h, { y: next, height: el.offsetHeight })
+    }
+    animate(highlight.value, { y, height: el.offsetHeight, opacity: 1, duration: 0.5, ease: 'power3.out', onComplete: settle })
   }
-  const vars = { y, height: el.offsetHeight, opacity: 1, duration: 0.5, ease: 'power3.out', onComplete: settle }
-  // 立即对齐时先停掉还在跑的滑动：否则它会滑到旧位置（例如展开 M-Team 子项后行高变了）
-  if (instant) gsap.killTweensOf(highlight.value)
-  instant ? gsap.set(highlight.value, vars) : animate(highlight.value, vars)
   if (scroll) {
     el.scrollIntoView({ block: 'nearest', behavior: instant ? 'auto' : 'smooth' })
     // 已经展开的「发现 / 我的」子项一起滚进视野（列表在底部时，否则会被下面的账号卡挡住）
@@ -170,17 +179,25 @@ const showSub = computed(
 const SUB_EASE = 'power3.out'
 function subEnter(el: Element, done: () => void) {
   const node = el as HTMLElement
-  if (prefersReducedMotion()) return void (done(), revealSub(node, true))
+  const finish = () => {
+    done()
+    if (highlight.value && !gsap.isTweening(highlight.value)) place(true, false)
+  }
+  if (prefersReducedMotion()) return void (finish(), revealSub(node, true))
   gsap
-    .timeline({ onComplete: () => (gsap.set(node, { clearProps: 'height,marginBottom,opacity,overflow' }), done(), revealSub(node)) })
+    .timeline({ onComplete: () => (gsap.set(node, { clearProps: 'height,marginBottom,opacity,overflow' }), finish(), revealSub(node)) })
     .fromTo(node, { height: 0, marginBottom: 0, opacity: 0, overflow: 'hidden' }, { height: 'auto', marginBottom: 6, opacity: 1, duration: 0.36, ease: SUB_EASE })
     .fromTo(node.children, { y: -6, opacity: 0 }, { y: 0, opacity: 1, duration: 0.3, ease: SUB_EASE, stagger: 0.04, clearProps: 'transform,opacity' }, 0.06)
 }
 function subLeave(el: Element, done: () => void) {
   const node = el as HTMLElement
-  if (prefersReducedMotion()) return done()
+  const finish = () => {
+    done()
+    if (highlight.value && !gsap.isTweening(highlight.value)) place(true, false)
+  }
+  if (prefersReducedMotion()) return finish()
   node.classList.add('leaving')
-  gsap.to(node, { height: 0, marginBottom: 0, opacity: 0, overflow: 'hidden', duration: 0.28, ease: 'power2.inOut', onComplete: done })
+  gsap.to(node, { height: 0, marginBottom: 0, opacity: 0, overflow: 'hidden', duration: 0.28, ease: 'power2.inOut', onComplete: finish })
 }
 function pickSub(which: 'discover' | 'me' | 'live' | 'inbox') {
   if (which === 'me') {
@@ -371,8 +388,6 @@ onBeforeUnmount(() => {
 watch(current, () => place(), { flush: 'post' })
 // 回到单一模式：滑动的选中块直接落到当前渠道上，再淡入
 watch(aggregate, () => nextTick(() => place(true)))
-// 展开 / 收起 M-Team 子项会改变各行的位置
-watch(showSub, () => nextTick(() => place(true, false)))
 watch(() => props.platforms, () => nextTick(() => place(true)))
 </script>
 
