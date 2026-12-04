@@ -267,3 +267,30 @@ describe('收件箱：通知与私信只读放行（AGENTS 7.9「通知与私信
     expect(all.kuaishou!.inbox).toEqual({ notices: false, count: true, messages: false })
   })
 })
+
+describe('请求体过大与 scheme-relative URL', () => {
+  it('POST /api/catbus 请求体超过 1 MB 返回 413', async () => {
+    const big = 'x'.repeat(1024 * 1024 + 1)
+    const res = await fetch(`${base}/api/catbus`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: big,
+    })
+    expect(res.status).toBe(413)
+    const body = await res.json() as { ok: boolean; error: { message: string } }
+    expect(body.ok).toBe(false)
+    expect(body.error.message).toContain('过大')
+  })
+
+  it('scheme-relative URL 路径被规范化，不导致 URL 解析崩溃', async () => {
+    const res = await fetch(`${base}//evil.example/api/catbus`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ argv: ['version'] }),
+    })
+    // 被 URL 规范化后应匹配路由或返回 404（不应崩溃返回 500）
+    expect(res.status).not.toBe(500)
+    const loginRes = await fetch(`${base}/api/login//[::1`)
+    expect(loginRes.status).not.toBe(500)
+  })
+})

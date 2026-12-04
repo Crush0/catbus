@@ -263,9 +263,13 @@ process.stdout.write(JSON.stringify({ ok: true, data: out, page: null, error: nu
       expect(zip.get(xlsx[0]!)!.subarray(0, 2).toString('latin1')).toBe('PK')
 
       const only = await start(base, { media: false, meta: true, format: 'xlsx' })
+      const head = await fetch(`${base}/${only.id}/file`, { method: 'HEAD' })
+      expect(head.status).toBe(200)
+      expect(head.headers.get('content-type')).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
       const res = await fetch(`${base}/${only.id}/file`)
       expect(res.headers.get('content-type')).toBe('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
       expect(res.headers.get('content-disposition')).toMatch(/filename="catbus-xhs-\d{8}-\d{6}\.xlsx"/)
+      expect(res.headers.get('content-length')).toBe(head.headers.get('content-length'))
       expect(Buffer.from(await res.arrayBuffer()).subarray(0, 2).toString('latin1')).toBe('PK')
     })
   })
