@@ -1,0 +1,59 @@
+{
+  "name": "catbus-desktop",
+  "productName": "Catbus",
+  "version": "0.3.0",
+  "private": true,
+  "description": "catbus（猫巴士）桌面版原型：Electron 外壳 + 附带的官方 Node 运行 catbus",
+  "author": "cv-cat",
+  "license": "MIT",
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "dev": "electron .",
+    "dev:demo": "electron . --demo",
+    "stage": "node scripts/stage.mjs",
+    "pack": "node scripts/stage.mjs && electron-builder --dir",
+    "dist": "node scripts/stage.mjs && electron-builder"
+  },
+  "devDependencies": {
+    "electron": "45.3.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "io.github.cv-cat.catbus",
+    "productName": "Catbus",
+    "directories": {
+      "output": "out",
+      "buildResources": "build"
+    },
+    "npmRebuild": false,
+    "files": [
+      "main.mjs",
+      "menu.mjs",
+      "preload.cjs",
+      "package.json",
+      "!**/node_modules/**"
+    ],
+    "extraResources": [
+      { "from": "server.mjs", "to": "server.mjs" }
+    ],
+    "afterPack": "scripts/after-pack.cjs",
+    "icon": "../assets/logo.png",
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": ["dmg"],
+      "identity": null
+    },
+    "win": {
+      "target": ["nsis"]
+    },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "category": "Utility"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false
+    }
+  }
+}
