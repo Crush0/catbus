@@ -18,6 +18,37 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
   （冷启动配置 / 资源 / 上报类，AGENTS 4.12 不暴露为命令；privacy_policy_notice 的
     newSign 走 GET/query 族，POST 空体——已按上游移植）
 
+2026-12-04 扩展的接口面（反编译 APK 6.4.5 定位 + 桥/纯 Node 实测，见 AGENTS 4.7 dewu 行）:
+  商品（服务端强校验超出纯算签名——纯 Node 实测 460，走本机签名桥）:
+    entry_search_list    POST /api/v1/app/search/entry/search/list（→ item search）
+                         body: {title(关键词), scene:'trans_product', sortType, sortMode,
+                         showHot:1, limit, page(0起), lastId, abTest:[], extInfo{},
+                         initFilter:{}, filterData:{面板key:"值1,值2"}}；响应 {page(1起),
+                         lastId, total, productList[{spuId,title,logoUrl,price(分),
+                         brandId,brandName,...}]}
+    entry_search_screen  POST /api/v1/app/search/entry/search/screen（→ item categories）
+                         body: {title, scene:'trans_product', initFilter:{}}；
+                         响应 screenViews[{key,title,entries[{name,value,count}]}]，
+                         key ∈ price/service/property(尺码)/brandId/fitId/frontCategoryId/cpv
+    product_detail_v5    POST /api/v1/app/index/ice/flow/product/detailV5（→ item get）
+                         body: {spuId}；响应 data.detail{spuId,title,categoryId,...},
+                         data.image.spuImage.images[], data.price.item.price(分)
+  sns 社区 / 用户（纯 Node 实测 200，无风控，不走桥）:
+    trend_detail         GET /sns-cnt-center/v1/content/trend-detail?contentId=&source=1（→ post get）
+                         响应 data.detail{userInfo, content{contentId,title,content,
+                         cover,media{list[{mediaType,url,width,height}]},createAt}, counter}
+    content_reply_list   GET /sns-itr/v1/reply/content-reply-list?contentId=&contentType=1&limit=&abMap=（→ comment list）
+                         响应 data{list[{replyId,pid,userInfo,content,media,counter,
+                         createTime,child{replyList[]}}], total, lastId(实测多为空)}
+    profile_visit        GET /sns-user-biz/v1/user/profile-visit?userId=&source=1（→ user get <id>）
+                         响应 data{userInfo{userId,userName,icon,idiograph}, total{fansNum,
+                         followNum,trendsNum,...}, isFollow}
+    content_search       POST /sns-rec/v1/search/content-list（→ post search）
+                         body: {keyword, currentSize:'0', contentsNum:0, source:0,
+                         itemType?:int(1视频/3图文)}；响应 data{list[{feed{userInfo,
+                         content{contentId,contentFormat(1视频/0图文),feedTitle,cover}},
+                         counter{readNum,lightNum}}]}；翻页需 App 会话态（实测 900），只有第一页
+
 签名公式（权威 = 各模块 docstring + DewuApis/README「签名算式汇总」）:
   newSign  = md5(b64(AES-128-ECB-PKCS7(b'd245a0ba8d678a61')(canonical)))
              canonical(POST) = (body − newSign) ∪ {uuid}，ASCII 键序 key+value 直拼

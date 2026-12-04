@@ -487,6 +487,17 @@ describe('dewu 命令（app 端）', () => {
     return calls
   }
 
+  /** 纯 Node 路径的测试：stub fetch，桥被误调时立即抛错（该命令不应走桥）。 */
+  const stubBridgeFetchRefuse = () => {
+    const orig = globalThis.fetch
+    globalThis.fetch = (async (input: any) => {
+      throw new Error(`不应走桥：${String(input)}`)
+    }) as typeof fetch
+    return () => {
+      globalThis.fetch = orig
+    }
+  }
+
   it('user get me：经本机桥代发 user-index，归一化为 User', async () => {
     await importedDefault()
     const calls = stubBridge(() => ({
@@ -502,16 +513,23 @@ describe('dewu 命令（app 端）', () => {
     expect(calls[0]!.payload.method).toBe('POST')
   })
 
-  it('user get：自己的 userId 接受，别人 UNSUPPORTED（不碰桥）', async () => {
+  it('user get：自己的 userId 走桥（me 路径）；其他用户纯 Node profile-visit', async () => {
     await importedDefault()
     const calls = stubBridge(() => ({ appBody: '{"code":200,"data":{"userId":2985655707}}' }))
     const byId = await cli('dewu', 'user', 'get', '2985655707', '-a', 'default')
     expect(byId.code).toBe(0)
-    const other = await cli('dewu', 'user', 'get', '12345', '-a', 'default')
-    expect(other.code).toBe(2)
-    expect(other.env.error).toMatchObject({ code: 'UNSUPPORTED' })
-    // 别人只打了一次桥（byId），other 在校验阶段就被拦下
+    // 自己的 userId 走桥（user-index），没有打 profile-visit
     expect(calls).toHaveLength(1)
+    expect(calls[0]!.payload.url).toBe('https://app.dewu.com/api/v1/app/biz-aggregate/me/user-index')
+    // 其他用户：纯 Node profile-visit，不碰桥
+    restoreFetch = stubBridgeFetchRefuse()
+    const calls2 = mock({
+      '/sns-user-biz/v1/user/profile-visit': () => json(fixture('profile_visit.json')),
+    })
+    const other = await cli('dewu', 'user', 'get', '10000001', '-a', 'default')
+    expect(other.code).toBe(0)
+    expect(other.env.data.id).toBe('10000001')
+    expect(calls2).toHaveLength(1)
   })
 
   it('user get：游客 AUTH_REQUIRED（身份接口 auth required）', async () => {
@@ -575,15 +593,13 @@ describe('dewu 命令（app 端）', () => {
     expect(other.env.error.code).toBe('USAGE')
   })
 
-  it('web 端 planned：NOT_IMPLEMENTED；未注册的命令 UNSUPPORTED；item get/search 规划中', async () => {
+  it('web 端 planned：NOT_IMPLEMENTED；未注册的命令 UNSUPPORTED；item related 规划中', async () => {
     const web = await cli('dewu', 'feed', 'list', '-e', 'web')
     expect(web.code).toBe(4)
     expect(web.env.error.code).toBe('NOT_IMPLEMENTED')
-    const get = await cli('dewu', 'item', 'get', '100255')
-    expect(get.code).toBe(4)
-    expect(get.env.error.code).toBe('NOT_IMPLEMENTED')
-    const search = await cli('dewu', 'item', 'search', '球鞋')
-    expect(search.code).toBe(4)
+    const related = await cli('dewu', 'item', 'related', '100255')
+    expect(related.code).toBe(4)
+    expect(related.env.error.code).toBe('NOT_IMPLEMENTED')
     const unknown = await cli('dewu', 'user', 'search', 'x')
     expect(unknown.code).toBe(2)
     expect(unknown.env.error.code).toBe('UNSUPPORTED')
@@ -894,6 +910,293 @@ describe('dewu 命令（app 端）', () => {
       expect(out.code).toBe(0)
       expect(await readCredential('dewu', 'app', 'default').catch(() => null)).toBeNull()
     })
+  })
+
+  // ---- 商品搜索 / 详情（风控接口，桥代发）——2026-12-04 扩展（AGENTS 4.7） ----
+
+  /** 桥路径走全局 fetch；mockSender 只兜底：出现平台直连（应该走桥 / 纯 Node mock）即失败。 */
+  const guardSender = () => {
+    restoreSender = mockSender(() => {
+      throw new Error('不应直连平台的请求（该命令应走桥）')
+    })
+  }
+
+  it('item get：走桥代发 detailV5，归一化 Item（kind goods，分→元）', async () => {
+    guardSender()
+    const calls = stubBridge(() => ({ appBody: fixture('detail_v5.json') }))
+    const r = await cli('dewu', 'item', 'get', '105000001')
+    expect(r.code).toBe(0)
+    expect(r.env).toMatchObject({ ok: true, platform: 'dewu', resource: 'item', action: 'get' })
+    expect(r.env.data).toMatchObject({
+      id: '105000001',
+      kind: 'goods',
+      url: 'https://www.dewu.com/router/goods/Index?productId=105000001',
+      title: '测试品牌 A 实战篮球鞋 男女同款',
+      price: { amount: 199, currency: 'CNY' },
+      cover: 'https://img.dewu.com/dewu/test/detail-1.jpg',
+      created_at: '2026-10-26T15:33:20+08:00',
+    })
+    expect(r.env.data.media).toHaveLength(2)
+    // 桥 payload：POST detailV5，body 只带业务字段（spuId），newSign/timestamp 由 App 包装类注入
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.payload.method).toBe('POST')
+    expect(calls[0]!.payload.url).toBe('https://app.dewu.com/api/v1/app/index/ice/flow/product/detailV5')
+    expect(JSON.parse(calls[0]!.payload.body)).toEqual({ spuId: 105000001 })
+    expect(calls[0]!.payload.contentType).toBe('application/json')
+  })
+
+  it('item get：商品页链接可解析出 productId；非法参数 USAGE', async () => {
+    guardSender()
+    const calls = stubBridge(() => ({ appBody: fixture('detail_v5.json') }))
+    const r = await cli('dewu', 'item', 'get', 'https://www.dewu.com/router/goods/Index?productId=105000001')
+    expect(r.code).toBe(0)
+    expect(JSON.parse(calls[0]!.payload.body)).toEqual({ spuId: 105000001 })
+    const bad = await cli('dewu', 'item', 'get', '不是链接')
+    expect(bad.code).toBe(2)
+    expect(bad.env.error).toMatchObject({ code: 'USAGE' })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('item search：走桥代发 entry/search/list，默认排序 body，游标 {page,lastId}', async () => {
+    guardSender()
+    let page = 0
+    const calls = stubBridge((p) => {
+      const body = JSON.parse(p.body)
+      page = body.page
+      if (page === 0) return { appBody: fixture('search_list.json') }
+      if (page === 1) return { appBody: fixture('search_list_p2.json') }
+      // 第 2 页之后没有更多
+      return { appBody: '{"code":200,"msg":"ok","data":{"requestId":"r","page":3,"lastId":null,"total":6630,"productList":[]}}' }
+    })
+    const r = await cli('dewu', 'item', 'search', '篮球鞋')
+    expect(r.code).toBe(0)
+    // 归一化：dataType 0 的商品条目，装饰卡跳过；价格分 → 元
+    expect(r.env.data).toHaveLength(2)
+    expect(r.env.data[0]).toMatchObject({
+      id: '105000001',
+      kind: 'goods',
+      title: '测试品牌 A 实战篮球鞋 男女同款',
+      price: { amount: 199 },
+      cover: 'https://img.dewu.com/dewu/test/search-1.jpg',
+    })
+    expect(r.env.page).toEqual({ cursor: '{"p":1,"l":"20"}', has_more: true })
+    // 第一页请求体（App wire 形态，2026-12-04）
+    const body = JSON.parse(calls[0]!.payload.body)
+    expect(calls[0]!.payload.url).toBe('https://app.dewu.com/api/v1/app/search/entry/search/list')
+    expect(body).toMatchObject({
+      title: '篮球鞋',
+      scene: 'trans_product',
+      sortType: 0,
+      sortMode: 1,
+      showHot: 1,
+      limit: 20,
+      page: 0,
+      lastId: '',
+      abTest: [],
+      initFilter: {},
+    })
+    // 翻页：--limit 3 会取满（第一页 2 条 + 第二页 1 条），cursor 停在第二页
+    const r2 = await cli('dewu', 'item', 'search', '篮球鞋', '--limit', '3')
+    expect(r2.env.data).toHaveLength(3)
+    expect(r2.env.page).toEqual({ cursor: '{"p":2,"l":"40"}', has_more: true })
+    const r3 = await cli('dewu', 'item', 'search', '篮球鞋', '--limit', '5', '--cursor', '{"p":1,"l":"20"}')
+    expect(r3.code).toBe(0)
+    expect(r3.env.data.map((x: any) => x.id)).toEqual(['105000003'])
+    // 续翻从游标起步：某次请求 page=1 + lastId='20'；取完后（页 2 空）停住
+    expect(calls.map((c) => JSON.parse(c.payload.body))).toEqual(
+      expect.arrayContaining([expect.objectContaining({ page: 1, lastId: '20' })]),
+    )
+    expect(page).toBe(2)
+  })
+
+  it('item search：--sort price_asc / 筛选进 filterData；品牌名按面板解析', async () => {
+    guardSender()
+    const bodies: any[] = []
+    stubBridge((p) => {
+      bodies.push(JSON.parse(p.body))
+      // 第 1 个调用是品牌名解析的 screen，其余是 list
+      return { appBody: bodies.length === 1 ? fixture('search_screen.json') : fixture('search_list.json') }
+    })
+    const r = await cli('dewu', 'item', 'search', '篮球鞋', '--sort', 'price_asc', '--brand', '测试品牌A', '--size', '42', '--price-min', '100', '--price-max', '300', '--service', 'has_price')
+    expect(r.code).toBe(0)
+    expect(bodies[0]).toMatchObject({ title: '篮球鞋', scene: 'trans_product', initFilter: {} }) // screen
+    expect(bodies[1]).toMatchObject({
+      sortType: 2,
+      sortMode: 0,
+      filterData: { brandId: '1020001', property: '42', price: '100,300', service: 'has_price' },
+    })
+  })
+
+  it('item search：面板里没有的品牌名报 USAGE；brand 传 id 直接用', async () => {
+    guardSender()
+    const calls = stubBridge((p) => {
+      if (String(p.url).includes('/screen')) return { appBody: fixture('search_screen.json') }
+      return { appBody: fixture('search_list.json') }
+    })
+    const miss = await cli('dewu', 'item', 'search', '篮球鞋', '--brand', '不存在的品牌')
+    expect(miss.code).toBe(2)
+    expect(miss.env.error).toMatchObject({ code: 'USAGE' })
+    const afterMiss = calls.length
+    const byId = await cli('dewu', 'item', 'search', '篮球鞋', '--brand', '1020001')
+    expect(byId.code).toBe(0)
+    const body = JSON.parse(calls.at(-1)!.payload.body)
+    expect(body.filterData).toEqual({ brandId: '1020001' })
+    // 品牌名解析失败时没发 list 请求（先校验后执行）
+    expect(calls.slice(0, afterMiss).map((c) => c.payload.url)).not.toContain('https://app.dewu.com/api/v1/app/search/entry/search/list')
+  })
+
+  it('item categories：走桥代发 screen，输出 Category[]（cpv 跳过、价格区间 id）', async () => {
+    guardSender()
+    const calls = stubBridge(() => ({ appBody: fixture('search_screen.json') }))
+    const r = await cli('dewu', 'item', 'categories', '篮球鞋')
+    expect(r.code).toBe(0)
+    expect(r.env.data).toEqual([
+      { id: '0,410', name: '低价之选', parent_id: 'price' },
+      { id: '411,2990', name: '经济划算', parent_id: 'price' },
+      { id: 'has_price', name: '仅看有货', parent_id: 'service' },
+      { id: 'free_return_d7', name: '七天无理由', parent_id: 'service' },
+      { id: '36', name: '36', parent_id: 'property' },
+      { id: '42', name: '42', parent_id: 'property' },
+      { id: '1020001', name: '测试品牌A', parent_id: 'brandId' },
+      { id: '1020002', name: '测试品牌B', parent_id: 'brandId' },
+      { id: 'A01', name: '鞋类', parent_id: 'frontCategoryId' },
+    ])
+    expect(JSON.parse(calls[0]!.payload.body)).toMatchObject({ title: '篮球鞋', initFilter: {} })
+  })
+
+  // ---- 社区帖子 / 评论 / 其他用户（纯 Node，无风控，不走桥） ----
+
+  it('post get：纯 Node GET trend-detail，归一化 Item（video）', async () => {
+    // 不碰桥：stub fetch 在桥地址上直接抛错
+    restoreFetch = stubBridgeFetchRefuse()
+    const calls = mock({
+      '/sns-cnt-center/v1/content/trend-detail': (p) => {
+        expect(p.url).toContain('contentId=490000001')
+        expect(p.url).toContain('source=1')
+        return json(fixture('trend_detail.json'))
+      },
+    })
+    const r = await cli('dewu', 'post', 'get', '490000001')
+    expect(r.code).toBe(0)
+    expect(r.env.data).toMatchObject({
+      id: '490000001',
+      kind: 'video',
+      url: 'https://www.dewu.com/trend/490000001',
+      title: '测试标题：一双平价篮球鞋的日常体验',
+      author: { id: '10000001', name: '测试作者甲', avatar: 'https://img.dewu.com/dewu/test/author-1.jpg' },
+      created_at: '2026-06-04T18:32:41+08:00',
+      cover: 'https://img.dewu.com/dewu/test/post-cover.jpg',
+    })
+    expect(r.env.data.stats).toEqual({ views: 7623, likes: 54, comments: 15, collects: 40, shares: 6 })
+    expect(r.env.data.media).toHaveLength(1)
+    expect(r.env.data.media[0]).toMatchObject({ type: 'video' })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('post get：帖子链接可解析 contentId；外部 URL USAGE', async () => {
+    restoreFetch = stubBridgeFetchRefuse()
+    mock({
+      '/sns-cnt-center/v1/content/trend-detail': () => json(fixture('trend_detail.json')),
+    })
+    const byUrl = await cli('dewu', 'post', 'get', 'https://www.dewu.com/trend/490000001')
+    expect(byUrl.code).toBe(0)
+    expect(byUrl.env.data.id).toBe('490000001')
+    const badUrl = await cli('dewu', 'post', 'get', 'https://other.example.com/x')
+    expect(badUrl.code).toBe(2)
+    expect(badUrl.env.error).toMatchObject({ code: 'USAGE' })
+  })
+
+  it('post search：纯 Node POST content-list，--type video → itemType 1，kind 按 contentFormat', async () => {
+    restoreFetch = stubBridgeFetchRefuse()
+    const calls = mock({
+      '/sns-rec/v1/search/content-list': (p) => {
+        expect(p.method).toBe('POST')
+        const body = JSON.parse(String(p.body))
+        expect(body).toMatchObject({ keyword: '球鞋', currentSize: '0', contentsNum: 0, source: 0, itemType: 1 })
+        return json(fixture('content_list.json'))
+      },
+    })
+    const r = await cli('dewu', 'post', 'search', '球鞋', '--type', 'video')
+    expect(r.code).toBe(0)
+    // feedType 45 的装饰卡跳过；contentFormat 1 → video、0 → image
+    expect(r.env.data).toHaveLength(2)
+    expect(r.env.data[0]).toMatchObject({
+      id: '490000001',
+      kind: 'video',
+      url: 'https://www.dewu.com/trend/490000001',
+      title: '测试标题：一双平价篮球鞋的日常体验',
+    })
+    expect(r.env.data[1].kind).toBe('image')
+    expect(r.env.page).toBeNull()
+    expect(calls).toHaveLength(1)
+  })
+
+  it('comment list：纯 Node GET content-reply-list，归一化 Comment[]，lastId 空 → 无下一页', async () => {
+    restoreFetch = stubBridgeFetchRefuse()
+    const calls = mock({
+      '/sns-itr/v1/reply/content-reply-list': (p) => {
+        const q = new URL(p.url).searchParams
+        expect(q.get('contentId')).toBe('490000001')
+        expect(q.get('contentType')).toBe('1')
+        return json(fixture('reply_list.json'))
+      },
+    })
+    const r = await cli('dewu', 'comment', 'list', '490000001')
+    expect(r.code).toBe(0)
+    expect(r.env.data).toHaveLength(2)
+    expect(r.env.data[0]).toMatchObject({
+      id: '450000001',
+      item_id: '490000001',
+      parent_id: null,
+      author: { id: '10000002', name: '测试评论者乙' },
+      text: '刚上脚硬不硬[鉴别_blue]',
+    })
+    expect(r.env.data[0]!.stats).toEqual({ likes: 3, replies: 2 })
+    // 楼中楼预览保留在原始对象里（--raw 的 child.replyList）
+    expect(r.env.data[1]!.media).toHaveLength(1)
+    expect(r.env.data[1]!.media[0]).toMatchObject({ type: 'image' })
+    // 服务端 lastId 为空：没有下一页
+    expect(r.env.page).toEqual({ cursor: null, has_more: false })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('comment list：非帖子参数 USAGE', async () => {
+    restoreFetch = stubBridgeFetchRefuse()
+    mock({})
+    const r = await cli('dewu', 'comment', 'list', 'https://other.example.com/x')
+    expect(r.code).toBe(2)
+    expect(r.env.error).toMatchObject({ code: 'USAGE' })
+  })
+
+  it('user get <id>：纯 Node profile-visit，归一化 User；me 仍走桥', async () => {
+    await importedDefault()
+    // 其他用户：纯 Node（fetch 拒桥、mockSender 走 profile-visit）
+    restoreFetch = stubBridgeFetchRefuse()
+    const calls = mock({
+      '/sns-user-biz/v1/user/profile-visit': (p) => {
+        expect(p.url).toContain('userId=10000001')
+        return json(fixture('profile_visit.json'))
+      },
+    })
+    const r = await cli('dewu', 'user', 'get', '10000001', '-a', 'default')
+    expect(r.code).toBe(0)
+    expect(r.env.data).toMatchObject({
+      id: '10000001',
+      name: '测试作者甲',
+      bio: '买鞋要买自己喜欢的，保持一份初心！',
+      avatar: 'https://img.dewu.com/dewu/test/author-1.jpg',
+    })
+    expect(r.env.data.stats).toEqual({ followers: 15091, following: 165, items: 0, likes: null })
+    expect(calls).toHaveLength(1)
+    // me 仍走桥
+    const bridgeCalls = stubBridge(() => ({
+      appBody: '{"code":200,"msg":"成功","data":{"modules":[{"key":"userHeader","data":{"userInfo":{"userId":2985655707,"userName":"得物er-TEST","icon":"https://img.dewu.com/dewu/test/me.jpg"}}}]}}',
+    }))
+    const me = await cli('dewu', 'user', 'get', 'me', '-a', 'default')
+    expect(me.code).toBe(0)
+    expect(me.env.data.id).toBe('2985655707')
+    expect(bridgeCalls).toHaveLength(1)
+    expect(bridgeCalls[0]!.payload.url).toBe('https://app.dewu.com/api/v1/app/biz-aggregate/me/user-index')
   })
 })
 

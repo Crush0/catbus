@@ -48,15 +48,18 @@ export async function resolveBridgeUrl(opts: { env?: NodeJS.ProcessEnv; configur
  */
 export async function bridgeIdentityRequest(
   ctx: HandlerContext,
-  req: { path: string; method?: 'GET' | 'POST'; body?: Record<string, unknown>; host?: string },
+  req: { path: string; method?: 'GET' | 'POST'; body?: Record<string, unknown>; query?: [string, unknown][]; host?: string },
   opts: { bridgeUrl?: string; fetchImpl?: typeof fetch } = {},
 ): Promise<any> {
   const bridgeUrl = opts.bridgeUrl ?? (await resolveBridgeUrl())
   const doFetch = opts.fetchImpl ?? fetch
   const host = req.host ?? APP_HOST
+  const url = req.query?.length
+    ? host + req.path + '?' + new URLSearchParams(req.query.map(([k, v]) => [k, String(v)])).toString()
+    : host + req.path
   const payload = {
     method: req.method ?? 'POST',
-    url: host + req.path,
+    url,
     headers: { 'Content-Type': 'application/json' },
     body: req.body ? JSON.stringify(req.body) : '',
     contentType: 'application/json',

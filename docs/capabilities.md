@@ -62,7 +62,7 @@
 - jd `user get`：只支持 me
 - youtube `user get`：<user> 为频道 ID（UC…）、@handle 或频道链接
 - mteam `user get`：只支持 me；PT 上传量、下载量等账号字段可用 --raw 查看
-- dewu `user get`：biz-aggregate/me/user-index，只闭合了 me / 自己的 userId，别人的主页接口未拆。身份接口要求活会话风控头族 sks/skc/skt/adi/stoken（SZStone native 现算、每请求变、绑活会话，纯 Node 发不出、抓回重放也 460）——改由本机签名桥在模拟器 App 内代发（AGENTS 5.12）：配 CATBUS_DEWU_BRIDGE / dewu.bridge_url（默认 http://127.0.0.1:8765，只允许回环），缺桥报 USAGE、带桥但身份被打热报 RISK_CONTROL。桥是本机逆向依赖（python3 + frida + 模拟器），CI 不可用；风控头只在 App 内、不落 catbus
+- dewu `user get`：me（或自己的 userId）走桥代发 user-index；其他用户走 sns-user-biz profile-visit（纯 Node，实测无风控），参数接受 userId 或用户主页链接。身份接口要求活会话风控头族 sks/skc/skt/adi/stoken（SZStone native 现算、每请求变、绑活会话，纯 Node 发不出、抓回重放也 460）——改由本机签名桥在模拟器 App 内代发（AGENTS 5.12）：配 CATBUS_DEWU_BRIDGE / dewu.bridge_url（默认 http://127.0.0.1:8765，只允许回环），缺桥报 USAGE、带桥但身份被打热报 RISK_CONTROL。桥是本机逆向依赖（python3 + frida + 模拟器），CI 不可用；风控头只在 App 内、不落 catbus
 - youtube `user items`：频道「视频」tab，不含 Shorts 和直播
 - kuaishou `user likes`：只支持 me
 - youtube `user likes`：只能看自己的（me），即「已点赞的视频」播放列表
@@ -86,8 +86,8 @@
 
 | 命令 | xhs | douyin | tiktok | bilibili | kuaishou | weibo | xianyu | taobao | jd | x | youtube | 12306 | jimeng | maoyan | mteam | discord | dewu |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| item get | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ○ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | — | ○ |
-| item search | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ | ○ | ○ | ✓ | ✓ | ✓ | — | — | ○ | ✓ | — | ○ |
+| item get | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ○ | ✓ | ✓ | ✓ | — | — | ✓ | ✓ | — | ✓ |
+| item search | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ | ○ | ○ | ✓ | ✓ | ✓ | — | — | ○ | ✓ | — | ✓ |
 | item related | ○ | ○ | ✓ | ✓ | ✓ | — | ○ | ○ | ◐ | — | ✓ | — | — | — | — | — | ○ |
 | item list | ✓ | ◐ | ✓ | ✓ | ✓ | ○ | ○ | — | — | — | ✓ | — | — | — | — | — | — |
 | item media | ✓ | ✓ | ◐ | ✓ | ✓ | ○ | — | — | — | ✓ | ◐ | — | — | — | — | — | ○ |
@@ -99,13 +99,15 @@
 | item repost / unrepost | — | — | ○ | — | — | ○ | — | — | — | ✓ | — | — | — | — | — | — | — |
 | item publish | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ | — | — | ✓ | ◐ | — | — | — | — | — | — |
 | item delete | ○ | ○ | ○ | ◐ | ○ | ○ | ○ | — | — | ✓ | ✓ | — | — | — | — | — | — |
-| item categories | — | — | — | ✓ | — | — | ○ | — | — | — | — | — | — | — | ✓ | — | ○ |
+| item categories | — | — | — | ✓ | — | — | ○ | — | — | — | — | — | — | — | ✓ | — | ✓ |
 
 - maoyan `item get`：场次时间、场馆、票价档、售卖状态写在 text 里；--tickets 需要登录
+- dewu `item get`：detailV5 接口服务端强校验超出纯算签名（纯 Node 必 460），走本机签名桥代发（AGENTS 5.12）：配 CATBUS_DEWU_BRIDGE / dewu.bridge_url（默认 http://127.0.0.1:8765，只允许回环），缺桥报 USAGE。参数接受商品 id（spuId）或商品页链接
 - douyin `item search`：--type video 走视频频道搜索，其余走综合频道；--type image 只要图文
 - kuaishou `item search`：没有筛选（--sort / --type / --time），只按关键词搜
 - weibo `item search`：主站 s.weibo.com 综合搜索，登录态下可翻页（cursor 即页码）
 - x `item search`：--type video / image 走媒体搜索，按类型过滤，不能和 --sort latest 一起用
+- dewu `item search`：entry/search/list 走本机签名桥代发（同 item get）。筛选贴合 App：品牌（id 或名称，名称按筛选面板解析）、尺码、价格区间（元）、服务；销量 / 新品等其余排序接口语义未实测，未暴露。筛选取值见 item categories
 - jd `item related`：用第一个相关搜索词的搜索结果
 - douyin `item list`：取发布页的作品预览（work_list）；定时未发布的作品 status 为 draft
 - youtube `item list`：自己频道上传的视频，数据来自 YouTube Studio
@@ -122,9 +124,10 @@
 - youtube `item publish`：走 YouTube Studio：分段上传，建视频要求 BotGuard 校验，需要本地 Chromium（见 AGENTS 5.7）。账号要先开频道；--schedule 先建成私享，到点转公开。视频上传已真机验证。--cover 要求频道已开通自定义缩略图（手机验证），没开通时上传前报错
 - bilibili `item delete`：需要人机验证（极验点选），catbus 还不能自动通过，会报 RISK_CONTROL
 - youtube `item delete`：只能删自己的视频；同样需要本地 Chromium（BotGuard 校验）
+- dewu `item categories`：entry/search/screen 走桥代发。输出 Category[]：id 是筛选取值（--brand / --size / --service / 价格区间的 value），parent_id 是面板（brandId / property / service / price / frontCategoryId）；cpv 组（季节 / 主色等属性筛选）取值是平台内部属性 id，不复用为命令取值，不输出
 - `item get --area`：jd
 - `item get --tickets`：maoyan
-- `item search --sort` 取值：xhs general / latest / popular / comments / collects；douyin general / popular / latest；bilibili general / views / latest / collects；jd general / sales / price_asc / price_desc / comments；x general / latest；youtube general / popular
+- `item search --sort` 取值：xhs general / latest / popular / comments / collects；douyin general / popular / latest；bilibili general / views / latest / collects；jd general / sales / price_asc / price_desc / comments；x general / latest；youtube general / popular；dewu general / price_asc / price_desc
 - `item search --type` 取值：xhs all / video / image；douyin all / video / image；bilibili video / article；x all / video / image；youtube all / video
 - `item search --time` 取值：xhs all / day / week / half_year；douyin all / day / week / half_year；youtube all / day / week / month / year
 - `item search --length`：douyin
@@ -135,6 +138,11 @@
 - `item search --free`：mteam
 - `item search --order-by`：mteam
 - `item search --asc`：mteam
+- `item search --brand`：dewu
+- `item search --size`：dewu
+- `item search --price-min`：dewu
+- `item search --price-max`：dewu
+- `item search --service`：dewu
 - `item related --area`：jd
 - `item media --all-tracks`：bilibili
 - `item download --qbit`：mteam
@@ -183,7 +191,7 @@
 
 | 命令 | xhs | douyin | tiktok | bilibili | kuaishou | weibo | xianyu | taobao | jd | x | youtube | 12306 | jimeng | maoyan | mteam | discord | dewu |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| comment list | ◐ | ✓ | ✓ | ◐ | ◐ | ◐ | — | ○ | ◐ | ✓ | ✓ | — | — | — | — | — | ○ |
+| comment list | ◐ | ✓ | ✓ | ◐ | ◐ | ◐ | — | ○ | ◐ | ✓ | ✓ | — | — | — | — | — | ✓ |
 | comment replies | ✓ | ✓ | ✓ | ◐ | ◐ | ○ | — | — | — | ○ | ✓ | — | — | — | — | — | — |
 | comment add | ○ | ✓ | ✓ | ◐ | ○ | ○ | — | — | — | ✓ | ✓ | — | — | — | — | — | — |
 | comment delete | ○ | ○ | ○ | ◐ | ○ | ○ | — | — | — | ✓ | ✓ | — | — | — | — | — | — |
@@ -194,6 +202,7 @@
 - kuaishou `comment list`：--product 规划中
 - weibo `comment list`：只有一级评论
 - jd `comment list`：只有第一页；--limit N 在一次请求里取 N 条
+- dewu `comment list`：sns-itr content-reply-list，纯 Node 直发；得物的评论挂在帖子上，参数是帖子 id 或帖子链接（商品评价接口未接）。楼中楼在 child.replyList 里预览，楼中楼翻页未接；服务端下发 lastId 作下一页游标，实测多数帖子为空（一页取全）
 - bilibili `comment replies`：非上游：楼中楼及动态详情接口，没有对拍；支持视频、专栏、图文动态根评论下的可见回复，纯文字和转发动态的楼中楼尚未验证，不支持
 - kuaishou `comment replies`：上游的二级评论接口只核对过一组抓包参数，其余评论的结果没有经过上游核对
 - youtube `comment replies`：<comment> 为根评论 ID；YouTube 的回复只有一层
@@ -356,4 +365,4 @@
 | 12306 | `station search` ✓ · `ticket search` ✓ · `ticket price` ✓ · `route get` ✓ · `transfer search` ✓ |
 | mteam | `seed list` ✓ · `seed stats` ✓ · `exam get` ✓ · `bonus get` ✓ · `bonus history` ✓ |
 | discord | `msg get` ✓ · `msg update` ✓ · `msg purge` ✓ · `msg typing` ✓ · `msg pins` ✓ · `msg pin` ✓ · `msg unpin` ✓ · `account settings` ✓ · `device register` ✓ · `guild list` ✓ · `guild get` ✓ · `guild leave` ✓ · `channel list` ✓ · `channel get` ✓ · `channel create` ✓ · `channel update` ✓ · `channel delete` ✓ · `reaction list` ✓ · `reaction add` ✓ · `reaction delete` ✓ · `reaction clear` ✓ · `friend add` ✓ · `friend delete` ✓ · `friend accept` ✓ · `friend block` ✓ · `friend unblock` ✓ · `attachment download` ✓ · `gateway get` ✓ · `gateway listen` ✓ |
-| dewu | `auth mint` ✓ · `auth import` ✓ |
+| dewu | `auth mint` ✓ · `auth import` ✓ · `post get` ✓ · `post search` ✓ |

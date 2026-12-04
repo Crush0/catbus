@@ -81,7 +81,7 @@ describe('注册表', () => {
       jimeng: [],
       maoyan: [],
       mteam: ['bonus get', 'bonus history', 'exam get', 'seed list', 'seed stats'],
-      dewu: ['auth import', 'auth mint'],
+      dewu: ['auth import', 'auth mint', 'post get', 'post search'],
       discord: [
         'account settings', 'attachment download', 'channel create', 'channel delete', 'channel get', 'channel list',
         'channel update', 'device register', 'friend accept', 'friend add', 'friend block', 'friend delete', 'friend unblock',

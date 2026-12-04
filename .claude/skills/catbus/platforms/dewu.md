@@ -3,19 +3,26 @@
 | | |
 |---|---|
 | id / 别名 | `dewu`（`dw`） · 端：app（得物没有 web 端，`-e web` 报 NOT_IMPLEMENTED） |
-| `item` 是 | 商品 |
+| `item` 是 | 商品（社区帖子用扩展 resource `post`） |
 | 登录 | 读取大部分免登录（游客）；短信登录 `catbus dewu auth login --phone <手机号>`，签名材料 `catbus dewu auth import <session-live.json>`（设备一次导出的会话材料，JWT exp ≈ 1 年） |
 
 ## 能做
 
 - 首页商品流：`feed list`（`--limit` / `--cursor` 翻页，游标是服务端 lastId）
-- 用户资料（当前登录用户）：`user get` me（登录态；游客 AUTH_REQUIRED；别人的主页接口未拆。2026-12-03 活体仍被 460 拦：同身份 feed 通而它不通，疑似要风险头家族，冷却后复核）
+- 商品搜索：`item search <关键词>`（走本机签名桥；`--sort general|price_asc|price_desc`、`--brand <id|名称>`、`--size 42`、`--price-min/--price-max` 元、`--service has_price`；销量 / 新品排序未暴露；`--limit` / `--cursor` 翻页）
+- 搜索筛选面板：`item categories <关键词>`（输出 Category[]：id 是筛选取值，parent_id 是面板；面板随关键词变化，空时只有价格区间）
+- 商品详情：`item get <商品>`（商品 id 或商品页链接；走本机签名桥）
+- 社区帖子：`post get <帖子>`（帖子 id 或 `https://www.dewu.com/trend/<id>`）、`post search <关键词>`（`--type video|image`；纯 Node 直发；搜索只有第一页）
+- 帖子评论：`comment list <帖子>`（纯 Node 直发；服务端 lastId 实测多为空，一页取全）
+- 用户资料：`user get me`（走本机签名桥，登录态）；`user get <user>`（userId 或主页链接，纯 Node 直发，不需要桥）
 
 ## 做不到
 
-- `item get` / `item search` 规划中（上游没有商品详情接口；只有搜索 AB 实验配置接口）
-- 点赞、收藏、评论、私信、发布：上游没有，未注册
+- `item related` / `item media` / `item download` 规划中
+- 点赞、收藏、私信、发布：上游没有，未注册
 - 游客注册：设备依赖，不做
+- 商品评价：接口未接（评论目前只挂帖子，不走商品评价接口）
+- 帖子搜索翻页：服务端需要 App 会话态，只有第一页
 
 ## 参数
 
@@ -26,5 +33,6 @@
 ## 坑
 
 - **风控红线**：文件里的风控头（sks/skc/skt/adi/stoken）导入时被丢弃——活会话绑定，跨会话复用触发 460；连发间隔 ≥1.2 秒（翻页 1.5 秒）；`485` = 滑块，交互终端给出指引页，用户在得物 App 里完成后自动重发；非交互报 `RISK_CONTROL`。
+- **桥依赖**：`item get` / `item search` / `item categories` / `user get me` 走本机签名桥（模拟器 + frida，AGENTS 5.12），桥没起报 `USAGE`；帖子、评论、其他用户走纯 Node，不需要桥。
 - **条目字段映射保守**：商品流有 IP 风控（460），响应字段没有对拍真值，取不到的字段为 null，精确字段用 `--raw`。
 - 会话材料文件含设备凭证（0600 权限由 core 保证），不要分享或提交。

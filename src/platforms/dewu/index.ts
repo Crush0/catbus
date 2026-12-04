@@ -1,7 +1,6 @@
 import { filter } from '../../core/options.js'
 import { definePlatform, handlers } from '../../core/registry.js'
 import { z } from 'zod'
-
 /**
  * 得物（毒 / Poizon）App 6.4.5（Android）——catbus 首个默认端为 app 的平台。
  * 上游是本地私有工程 DewuApis（纯算签名 + 18 个接口方法，见 UPSTREAM）；
@@ -60,18 +59,56 @@ export default definePlatform({
           note: '对应 App 首页 ice/shopping；商品条目字段映射保守（响应形状无对拍真值），精确字段用 --raw；商品流有 IP 风控，可能返回 460',
           options: { kind: filter.kind('recommend') },
         }),
-        'item get': 'none',
-        'item search': 'none',
+        'item get': impl('full', 'itemGet', {
+          summary: '商品详情',
+          auth: 'optional',
+          note: 'detailV5 接口服务端强校验超出纯算签名（纯 Node 必 460），走本机签名桥代发（AGENTS 5.12）：配 CATBUS_DEWU_BRIDGE / dewu.bridge_url（默认 http://127.0.0.1:8765，只允许回环），缺桥报 USAGE。参数接受商品 id（spuId）或商品页链接',
+        }),
+        'item search': impl('full', 'itemSearch', {
+          summary: '搜索商品',
+          paged: true,
+          note: 'entry/search/list 走本机签名桥代发（同 item get）。筛选贴合 App：品牌（id 或名称，名称按筛选面板解析）、尺码、价格区间（元）、服务；销量 / 新品等其余排序接口语义未实测，未暴露。筛选取值见 item categories',
+          options: {
+            sort: filter.sort('general', 'price_asc', 'price_desc'),
+            brand: z.string().optional().describe('品牌（id 或名称；取值见 item categories）'),
+            size: z.string().optional().describe('尺码，如 42、36.5（取值见 item categories）'),
+            'price-min': z.number().nonnegative().optional().describe('价格下限（元）'),
+            'price-max': z.number().nonnegative().optional().describe('价格上限（元）'),
+            service: z.string().optional().describe('服务，如 has_price（仅看有货）；取值见 item categories'),
+          },
+        }),
+        'item categories': impl('full', 'itemCategories', {
+          summary: '搜索筛选面板（品牌 / 尺码 / 服务 / 价格区间）',
+          args: [{ name: 'keyword', optional: true, summary: '搜索词（面板随关键词变化，空时只有价格区间）' }],
+          note: 'entry/search/screen 走桥代发。输出 Category[]：id 是筛选取值（--brand / --size / --service / 价格区间的 value），parent_id 是面板（brandId / property / service / price / frontCategoryId）；cpv 组（季节 / 主色等属性筛选）取值是平台内部属性 id，不复用为命令取值，不输出',
+        }),
         'item related': 'none',
         'item media': 'none',
         'item download': 'none',
-        'item categories': 'none',
         'user get': impl('full', 'userGet', {
-          summary: '用户资料（当前登录用户；me）',
+          summary: '用户资料（me 或指定用户）',
           auth: 'required',
-          note: 'biz-aggregate/me/user-index，只闭合了 me / 自己的 userId，别人的主页接口未拆。身份接口要求活会话风控头族 sks/skc/skt/adi/stoken（SZStone native 现算、每请求变、绑活会话，纯 Node 发不出、抓回重放也 460）——改由本机签名桥在模拟器 App 内代发（AGENTS 5.12）：配 CATBUS_DEWU_BRIDGE / dewu.bridge_url（默认 http://127.0.0.1:8765，只允许回环），缺桥报 USAGE、带桥但身份被打热报 RISK_CONTROL。桥是本机逆向依赖（python3 + frida + 模拟器），CI 不可用；风控头只在 App 内、不落 catbus',
+          note: 'me（或自己的 userId）走桥代发 user-index；其他用户走 sns-user-biz profile-visit（纯 Node，实测无风控），参数接受 userId 或用户主页链接。身份接口要求活会话风控头族 sks/skc/skt/adi/stoken（SZStone native 现算、每请求变、绑活会话，纯 Node 发不出、抓回重放也 460）——改由本机签名桥在模拟器 App 内代发（AGENTS 5.12）：配 CATBUS_DEWU_BRIDGE / dewu.bridge_url（默认 http://127.0.0.1:8765，只允许回环），缺桥报 USAGE、带桥但身份被打热报 RISK_CONTROL。桥是本机逆向依赖（python3 + frida + 模拟器），CI 不可用；风控头只在 App 内、不落 catbus',
         }),
-        'comment list': 'none',
+        'post get': impl('full', 'postGet', {
+          summary: '帖子详情（社区内容：晒物 / 鉴别 / 评测等）',
+          args: [{ name: 'post', summary: '帖子 id（contentId）或帖子链接' }],
+          output: 'Item',
+          auth: 'optional',
+          note: 'trend-detail 接口，纯 Node 直发（实测无风控）。kind 按媒体判：video / image / text',
+        }),
+        'post search': impl('full', 'postSearch', {
+          summary: '搜索社区内容',
+          args: [{ name: 'keyword', summary: '关键词' }],
+          output: 'Item[]',
+          auth: 'optional',
+          note: 'sns-rec content-list，纯 Node 直发。实测翻页需要 App 会话态（游标传回服务端报参数不合法），只有第一页；--type video|image 过滤内容形式',
+          options: { type: filter.type('video', 'image') },
+        }),
+        'comment list': impl('full', 'commentList', {
+          summary: '帖子评论',
+          note: 'sns-itr content-reply-list，纯 Node 直发；得物的评论挂在帖子上，参数是帖子 id 或帖子链接（商品评价接口未接）。楼中楼在 child.replyList 里预览，楼中楼翻页未接；服务端下发 lastId 作下一页游标，实测多数帖子为空（一页取全）',
+        }),
       },
     },
     pc: 'planned',

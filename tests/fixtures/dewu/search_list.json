@@ -1,0 +1,49 @@
+{
+ "code": 200,
+ "msg": "ok",
+ "data": {
+  "requestId": "req-synthetic-001",
+  "page": 1,
+  "lastId": "20",
+  "total": 6630,
+  "totalText": "6630件商品",
+  "productList": [
+   {
+    "dataType": 0,
+    "productId": 105000001,
+    "spuId": 105000001,
+    "logoUrl": "https://img.dewu.com/dewu/test/search-1.jpg",
+    "title": "测试品牌 A 实战篮球鞋 男女同款",
+    "minSalePrice": 19900,
+    "maxSalePrice": 0,
+    "price": 19900,
+    "activityPrice": 0,
+    "categoryId": 31,
+    "brandId": 1020001,
+    "brandName": "测试品牌A",
+    "soldPrice": 0,
+    "itemType": 0,
+    "soldCountText": "14人付款",
+    "skuId": 1320000001,
+    "cspuId": "1690000001"
+   },
+   {
+    "dataType": 0,
+    "productId": 105000002,
+    "spuId": 105000002,
+    "logoUrl": "https://img.dewu.com/dewu/test/search-2.jpg",
+    "title": "测试品牌 B 轻量训练篮球鞋",
+    "minSalePrice": 29900,
+    "price": 29900,
+    "categoryId": 31,
+    "brandId": 1020002,
+    "brandName": "测试品牌B",
+    "soldCountText": "2.5万人付款"
+   },
+   {
+    "dataType": 5,
+    "title": "查看更多"
+   }
+  ]
+ }
+}

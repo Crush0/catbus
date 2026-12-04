@@ -1,0 +1,72 @@
+{
+ "code": 200,
+ "msg": "成功",
+ "data": {
+  "list": [
+   {
+    "convertContentInfo": { "canConvert": false, "contentId": 0 },
+    "pid": 0,
+    "quoteInfo": { "replyId": 0, "userInfo": null },
+    "userInfo": {
+     "userId": 10000002,
+     "userName": "测试评论者乙",
+     "icon": "https://img.dewu.com/dewu/test/user-2.jpg",
+     "isAnon": 0
+    },
+    "content": "刚上脚硬不硬[鉴别_blue]",
+    "media": { "total": 0, "list": [] },
+    "atUserIds": [],
+    "counter": { "replyNum": 2, "lightNum": 3 },
+    "interact": { "isLight": 0, "isAuthorLight": 0 },
+    "formatTime": "06-06",
+    "isDel": 0,
+    "createTime": 1780722306,
+    "replyId": 450000001,
+    "contentId": 490000001,
+    "isHide": 0,
+    "isHot": 0,
+    "child": {
+     "replyList": [
+      {
+       "pid": 450000001,
+       "quoteInfo": { "replyId": 0, "userInfo": null },
+       "userInfo": { "userId": 10000001, "userName": "测试作者甲", "icon": "https://img.dewu.com/dewu/test/author-1.jpg", "isAnon": 0 },
+       "content": "偏硬",
+       "media": { "total": 0, "list": [] },
+       "counter": { "replyNum": 0, "lightNum": 0 },
+       "createTime": 1780724463,
+       "replyId": 450000002,
+       "contentId": 490000001,
+       "ipLocation": "测试省"
+      }
+     ],
+     "lastId": ""
+    }
+   },
+   {
+    "pid": 0,
+    "userInfo": {
+     "userId": 10000003,
+     "userName": "测试评论者丙",
+     "icon": "https://img.dewu.com/dewu/test/user-3.jpg",
+     "isAnon": 0
+    },
+    "content": "通勤显脚大不？",
+    "media": {
+     "total": 1,
+     "list": [
+      { "mediaType": "img", "url": "https://img.dewu.com/dewu/test/comment-1.jpg", "width": 800, "height": 800 }
+     ]
+    },
+    "counter": { "replyNum": 1, "lightNum": 0 },
+    "createTime": 1780601870,
+    "replyId": 450000003,
+    "contentId": 490000001
+   }
+  ],
+  "total": 15,
+  "lastId": "",
+  "sortType": "0",
+  "supportSortTypes": ["0"]
+ }
+}

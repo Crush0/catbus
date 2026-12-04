@@ -229,6 +229,57 @@ export function unionLogin(c: DewuClient, code: string, userName = '', mobile = 
   return c.postJson('/api/v1/app/user_core/users/unionLogin', body)
 }
 
+// ------------------------------------------------------------ sns 社区 / 用户（纯 Node，无风控，2026-12-04 实测）
+
+/**
+ * 帖子详情（sns-cnt-center，社区内容）。GET，query: contentId + source（App 还带
+ * spuOrderAb/pageType/fromPrevPage/abMap/extendMap，实测可省）。
+ */
+export const trendDetail = (c: DewuClient, contentId: string, source = '1') =>
+  c.get('/sns-cnt-center/v1/content/trend-detail', [['contentId', contentId], ['source', source]])
+
+/**
+ * 帖子评论（sns-itr，一级评论 + 楼中楼预览）。GET，query: contentId/contentType/limit/lastId/
+ * abMap 等；实测 contentId+contentType+limit+abMap 即可，lastId 是服务端游标。
+ */
+export const contentReplyList = (
+  c: DewuClient,
+  contentId: string,
+  opts: { contentType?: number; limit?: number; lastId?: string; source?: string } = {},
+) => {
+  const q: [string, Scalar][] = [
+    ['contentId', contentId],
+    ['contentType', opts.contentType ?? 1],
+    ['limit', opts.limit ?? 20],
+    ['abMap', ''],
+    ['voteId', 0],
+    ['voteOptionId', 0],
+  ]
+  if (opts.source != null) q.push(['source', opts.source])
+  if (opts.lastId) q.push(['lastId', opts.lastId])
+  return c.get('/sns-itr/v1/reply/content-reply-list', q)
+}
+
+/** 其他用户主页（sns-user-biz，profile-visit）。GET，query: userId + source。 */
+export const profileVisit = (c: DewuClient, userId: string, source = '1') =>
+  c.get('/sns-user-biz/v1/user/profile-visit', [['userId', userId], ['source', source]])
+
+/**
+ * 社区内容搜索（sns-rec，图文/视频帖子）。POST JSON：keyword + currentSize（App 翻页游标，
+ * 第一页 '0'）+ contentsNum + source；itemType 过滤（1 视频 / 3 图文，int 才合法）。
+ * 实测翻页需要 App 会话态（lastId 传回服务端 900 参数不合法），catbus 只取第一页。
+ */
+export const contentSearch = (c: DewuClient, kw: string, opts: { itemType?: number } = {}) => {
+  const body: Record<string, unknown> = {
+    keyword: kw,
+    currentSize: '0',
+    contentsNum: 0,
+    source: 0,
+  }
+  if (opts.itemType != null) body['itemType'] = opts.itemType
+  return c.postJson('/sns-rec/v1/search/content-list', body)
+}
+
 export type { QueryInput }
 
 /** 个人主页（biz-aggregate/me/user-index，登录态；App 抓包 2026-12-03）。GET 405，实为无参 POST。 */
