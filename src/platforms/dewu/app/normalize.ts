@@ -80,23 +80,30 @@ export function feedEntries(resp: Rec): { entries: Rec[]; nextId: string | null 
 /** 个人主页（me/user-index）→ 统一 User。响应形状无对拍真值：保守浅扫常用字段，缺省 null。 */
 export function userFromIndex(data: Rec, fallbackId: string): User {
   const d = data ?? {}
-  const pick = (...keys: string[]): string | null => {
+  // 实测（2026-12-04）：user-index 的 data 是模块化布局，用户在 modules[key=userHeader].userInfo
+  // （userId/userName/icon/idiograph；mobile 是手机号，不取不输出）
+  const header = ((d.modules as Rec[] | undefined) ?? [])
+    .filter((m) => m && m.key === 'userHeader')
+    .map((m) => (m.data ?? {}) as Rec)
+    .find((x) => x.userInfo != null)
+  const u = (header?.userInfo ?? d) as Rec
+  const pick = (src: Rec, ...keys: string[]): string | null => {
     for (const k of keys) {
-      const v = d[k]
+      const v = src[k]
       if (typeof v === 'string' && v) return v
       if (typeof v === 'number' && Number.isFinite(v)) return String(v)
     }
     return null
   }
   return {
-    id: pick('userId', 'user_id', 'uid', 'id') ?? fallbackId,
-    name: pick('nickname', 'userName', 'nickName', 'name'),
+    id: pick(u, 'userId', 'user_id', 'uid', 'id') ?? fallbackId,
+    name: pick(u, 'nickname', 'userName', 'nickName', 'name'),
     handle: null,
-    avatar: pick('avatar', 'headImg', 'head_img', 'headPic', 'img', 'logo'),
+    avatar: pick(u, 'avatar', 'headImg', 'head_img', 'headPic', 'icon', 'img', 'logo'),
     url: null,
-    bio: pick('signature', 'bio', 'intro', 'personalSignature'),
+    bio: pick(u, 'signature', 'idiograph', 'bio', 'intro', 'personalSignature'),
     stats: {
-      followers: pick('fansNum', 'followerCount', 'fans') == null ? null : Number(pick('fansNum', 'followerCount', 'fans')),
+      followers: pick(u, 'fansNum', 'followerCount', 'fans') == null ? null : Number(pick(u, 'fansNum', 'followerCount', 'fans')),
       following: null,
       items: null,
       likes: null,
