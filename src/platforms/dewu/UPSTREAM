@@ -105,3 +105,45 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
   - dhw 是部分 POST 的强校验项，会话材料缺失时自动跳过（与上游一致）。
 
 上游不改（只读）。若发现上游签名公式问题，回报而不改上游。
+
+2026-12-05 第三批（「我的主页」各页签；来源 jadx 反编译 6.4.5 + 模拟器 App 抓包
+  （sign-bridge 注入 RealCall 日志）+ catbus 纯 Node/桥实测；走桥判定见 AGENTS 5.12）:
+  纯 Node（公开数据，实测 200）:
+    uhomepage_contents_tab
+      GET /sns-rec/v1/uhomepage/contents?userId=&limit=&tab=1|2&type=0&seenNum=0&
+      gesture=0&showSpu=0（App 用户主页「赞过」tab=1 /「收藏」tab=2 页签；tab=0 动态
+      即第二批的 post list）。响应 data{list[{feedType,feed{...}}], likeTotalInfo|
+      collectTotalInfo, lastId}；游标 data.lastId
+  走桥（登录私有数据，绑活会话身份——纯 Node 实测「游客请登录/请先登录」，
+  把 JWT/SK/shumeiid/cookieToken/duloginToken/ipvx 全对齐 App 实抓值仍拒；
+  api/v1/app 族纯 Node 460）:
+    favorite_merge_list  POST /api/v1/app/favorite/ice/merge/app/favorite/list（
+                         → want list；App「我想要的」页）
+                         body {} 实测 200（App 全量 body 带的就是 abTest/extMap/
+                         favoriteTabId/navigateSourceType 等装饰字段，全可省）；
+                         响应 data{response[]（一次取全，无游标）, extend.totalCount,
+                         countAggregation}；条目 id/skuId/spuId/brandId/brandName/
+                         propertiesJson/price(min/show，分)/favoriteProperties{name,
+                         logoUrl,properties}/favoriteTime(秒)/rowKey/isDel/isHide；
+                         加想要 POST /api/v1/app/commodity/ice/app/favorite/layer/add
+                         {spuId,skuId,price,sourceName}，取消 POST
+                         /api/v1/app/commodity/ice/app/favorite/remove {id,sourceName}
+                         （写接口，catbus 未注册，仅记录）
+    footmarks_spu_list   POST /sns-footmarks/v1/trace/spu-list（→ history list；
+                         App「我的足迹」商品页签）body {lastId}；响应 data{
+                         head{mode,title,list[]}（「经常浏览」汇总）,
+                         list[{day,list[]}（按天分组）], lastId(rowKey 游标)}；
+                         实测第二页 0 条、lastId null 即结束。条目 spuId/title/
+                         price(分)/logoUrl/soldNum/time(毫秒)/isDel/isOff/tips/
+                         propertyValueId/redirect
+    uhomepage_replies    GET /sns-rec/v1/uhomepage/replies?userId=&lastId=&limit=
+                         &type=0（→ comment list 省略参数；App 用户主页「评论」
+                         页签的接口）。响应 data{list[], lastId, privacyStatus,
+                         replyTotalInfo{allTotal,publicTotal,privateTotal}}；
+                         测试账号无评论，条目形状没有非空样本（防御解析）
+  同页签定位到但未接（样本空/非个人数据）:
+    footmarks_content    POST /api/v1/app/footmarks/v1/trace/query-page-content
+                         {lastId,limit:20,source:"CONTENT_IMAGE"|"MARKETING_ACTIVITY"}
+                         （足迹内容/活动页签；实测响应 data{list:[]}）
+    favorite_mix_feed    POST /api/v1/app/index/ice/flow/favorite-mix-feed
+                         {lastId,limit,scene:3,tabCode}（想要页推荐流，非个人数据）

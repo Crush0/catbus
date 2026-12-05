@@ -47,8 +47,8 @@
 | user get | ✓ | ✓ | ◐ | ✓ | ✓ | ✓ | ◐ | ◐ | ◐ | ✓ | ✓ | — | — | — | ◐ | ✓ | ✓ |
 | user search | ✓ | ✓ | ○ | ✓ | ✓ | ○ | — | — | — | ✓ | ✓ | — | — | — | — | — | — |
 | user items | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ○ | ○ | — | ✓ | ✓ | — | — | — | — | — | — |
-| user likes | ✓ | ✓ | ○ | — | ✓ | ○ | — | — | — | ○ | ✓ | — | — | — | — | — | — |
-| user collects | ✓ | ○ | ✓ | ○ | ✓ | ○ | ○ | ○ | ✓ | ○ | ✓ | — | — | — | ◐ | — | — |
+| user likes | ✓ | ✓ | ○ | — | ✓ | ○ | — | — | — | ○ | ✓ | — | — | — | — | — | ✓ |
+| user collects | ✓ | ○ | ✓ | ○ | ✓ | ○ | ○ | ○ | ✓ | ○ | ✓ | — | — | — | ◐ | — | ✓ |
 | user reposts | — | — | ✓ | — | — | ○ | — | — | — | ○ | — | — | — | — | — | — | — |
 | user followers | ○ | ✓ | ✓ | ○ | ✓ | ○ | — | — | — | ○ | — | — | — | — | — | — | ✓ |
 | user following | ◐ | ✓ | ✓ | ○ | ✓ | ○ | — | — | — | ○ | ✓ | — | — | — | — | — | ✓ |
@@ -66,8 +66,10 @@
 - youtube `user items`：频道「视频」tab，不含 Shorts 和直播
 - kuaishou `user likes`：只支持 me
 - youtube `user likes`：只能看自己的（me），即「已点赞的视频」播放列表
+- dewu `user likes`：sns-rec uhomepage/contents tab=1，纯 Node 直发（实测无风控）；App 用户主页「赞过」页签；游标 data.lastId
 - youtube `user collects`：只能看自己的（me），即「稍后观看」列表
 - mteam `user collects`：只支持 me；按分区列出（--mode）
+- dewu `user collects`：sns-rec uhomepage/contents tab=2，纯 Node 直发（实测无风控）；App 用户主页「收藏」页签（收藏的是帖子，商品收藏见 want list）；游标 data.lastId
 - kuaishou `user followers`：只支持 me
 - dewu `user followers`：sns-user-biz fans-list，纯 Node 直发（实测无风控）；<user> 是 userId 或用户主页链接，省略时为当前账号（me）
 - xhs `user following`：只支持 me
@@ -205,7 +207,7 @@
 - kuaishou `comment list`：--product 规划中
 - weibo `comment list`：只有一级评论
 - jd `comment list`：只有第一页；--limit N 在一次请求里取 N 条
-- dewu `comment list`：参数是帖子 id 或帖子链接 → 帖子评论（sns-itr content-reply-list，纯 Node）；参数是商品 id 或链接 → 商品评价（sns-rec dp/content/folded-list，纯 Node，App「评价」页签）。纯 ID 默认按帖子处理，加 --product 按商品处理（AGENTS 4.8）。楼中楼在 child.replyList 里预览，楼中楼翻页未接
+- dewu `comment list`：参数是帖子 id 或帖子链接 → 帖子评论（sns-itr content-reply-list，纯 Node）；参数是商品 id 或链接 → 商品评价（sns-rec dp/content/folded-list，纯 Node，App「评价」页签）；省略参数 → 我的评论（sns-rec uhomepage/replies，走桥，同 user-index 的身份族）。纯 ID 默认按帖子处理，加 --product 按商品处理（AGENTS 4.8）。楼中楼在 child.replyList 里预览，楼中楼翻页未接；我的评论的条目形状没有非空样本（测试账号无评论），归一化按回复/帖子两形状防御解析
 - bilibili `comment replies`：非上游：楼中楼及动态详情接口，没有对拍；支持视频、专栏、图文动态根评论下的可见回复，纯文字和转发动态的楼中楼尚未验证，不支持
 - kuaishou `comment replies`：上游的二级评论接口只核对过一组抓包参数，其余评论的结果没有经过上游核对
 - youtube `comment replies`：<comment> 为根评论 ID；YouTube 的回复只有一层
@@ -295,7 +297,7 @@
 | folder delete | ○ | ○ | ○ | ○ | ○ | — | — | — | — | ○ | — | — | — | — | — | — | — |
 | series list | ○ | ○ | ✓ | ◐ | ○ | — | — | — | — | — | ✓ | — | — | — | — | — | — |
 | series items | ○ | ○ | ○ | ○ | ○ | — | — | — | — | — | ✓ | — | — | — | — | — | — |
-| history list | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ✓ | — | ✓ | — | — | — | — | — | — |
+| history list | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ○ | ✓ | — | ✓ | — | — | — | — | — | ✓ |
 | topic search | ✓ | ○ | ○ | ○ | ○ | ○ | — | — | — | — | — | — | — | — | — | — | — |
 | poi search | ✓ | ○ | ◐ | — | ○ | ○ | — | — | — | — | — | — | — | ◐ | — | — | — |
 
@@ -305,6 +307,7 @@
 - bilibili `series list`：非上游：创作中心合集管理接口（x2/creative/web/seasons），只能列自己的合集
 - youtube `series list`：频道公开的播放列表；me 为自己的全部播放列表（需要登录）
 - youtube `series items`：<series> 为播放列表 ID（PL…）或带 list= 的链接
+- dewu `history list`：sns-footmarks trace/spu-list 走本机签名桥代发：虽然挂在 sns 前缀下，实测纯 Node 报「游客请登录」（登录私有数据绑活会话身份，同 user-index 的身份族）。游标 data.lastId（rowKey，实测第二页 0 条、lastId null 即结束）。App「我的足迹」的商品页签；内容 / 活动页签未接
 - tiktok `poi search`：在推荐地点里按关键词筛选
 - maoyan `poi search`：只搜演出城市（内置城市表），id 即 feed list --city 的取值
 - `folder create --visibility` 取值：tiktok public / private
@@ -370,4 +373,4 @@
 | 12306 | `station search` ✓ · `ticket search` ✓ · `ticket price` ✓ · `route get` ✓ · `transfer search` ✓ |
 | mteam | `seed list` ✓ · `seed stats` ✓ · `exam get` ✓ · `bonus get` ✓ · `bonus history` ✓ |
 | discord | `msg get` ✓ · `msg update` ✓ · `msg purge` ✓ · `msg typing` ✓ · `msg pins` ✓ · `msg pin` ✓ · `msg unpin` ✓ · `account settings` ✓ · `device register` ✓ · `guild list` ✓ · `guild get` ✓ · `guild leave` ✓ · `channel list` ✓ · `channel get` ✓ · `channel create` ✓ · `channel update` ✓ · `channel delete` ✓ · `reaction list` ✓ · `reaction add` ✓ · `reaction delete` ✓ · `reaction clear` ✓ · `friend add` ✓ · `friend delete` ✓ · `friend accept` ✓ · `friend block` ✓ · `friend unblock` ✓ · `attachment download` ✓ · `gateway get` ✓ · `gateway listen` ✓ |
-| dewu | `auth mint` ✓ · `auth import` ✓ · `post get` ✓ · `post search` ✓ · `post list` ✓ |
+| dewu | `auth mint` ✓ · `auth import` ✓ · `post get` ✓ · `post search` ✓ · `post list` ✓ · `want list` ✓ |

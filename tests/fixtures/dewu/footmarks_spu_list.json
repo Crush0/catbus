@@ -1,0 +1,78 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "成功",
+ "data": {
+  "head": {
+   "mode": 0,
+   "title": "经常浏览",
+   "list": [
+    {
+     "rowKey": "6075565892000SPU-9223370240400000001",
+     "spuId": 105118456,
+     "title": "测试商品甲：专业实战篮球鞋",
+     "price": 19900,
+     "logoUrl": "https://img.dewu.com/dewu/test/foot-a.jpg",
+     "soldNum": 15,
+     "sourceName": "footmarks-often",
+     "isDel": 0,
+     "isOff": 0,
+     "tips": "",
+     "time": 1796395071491,
+     "propertyValueId": 1375293196,
+     "redirect": "https://m.dewu.com/router/product/ProductDetail?spuId=105118456",
+     "itemType": 0,
+     "labelList": []
+    }
+   ]
+  },
+  "list": [
+   {
+    "day": 1796400000,
+    "list": [
+     {
+      "rowKey": "6075565892000SPU-9223370240419484043",
+      "spuId": 107715935,
+      "title": "测试商品乙：足球俱乐部队套装系列",
+      "price": 39900,
+      "logoUrl": "https://img.dewu.com/dewu/test/foot-b.png",
+      "soldNum": 0,
+      "sourceName": "footmarks",
+      "isDel": 0,
+      "isOff": 0,
+      "tips": "",
+      "time": 1796435291764,
+      "propertyValueId": 1388705810,
+      "redirect": "https://m.dewu.com/router/product/ProductDetail?spuId=107715935",
+      "itemType": 0,
+      "labelList": []
+     }
+    ]
+   },
+   {
+    "day": 1796313600,
+    "list": [
+     {
+      "rowKey": "6075565892000SPU-9223370240459704316",
+      "spuId": 105118456,
+      "title": "测试商品甲：专业实战篮球鞋",
+      "price": 19900,
+      "logoUrl": "https://img.dewu.com/dewu/test/foot-a.jpg",
+      "soldNum": 15,
+      "sourceName": "footmarks",
+      "isDel": 0,
+      "isOff": 0,
+      "tips": "",
+      "time": 1796395071491,
+      "propertyValueId": 1375293196,
+      "redirect": "https://m.dewu.com/router/product/ProductDetail?spuId=105118456",
+      "itemType": 0,
+      "labelList": []
+     }
+    ]
+   }
+  ],
+  "lastId": "6075565892000SPU-9223370240459704316",
+  "extConfig": {}
+ }
+}

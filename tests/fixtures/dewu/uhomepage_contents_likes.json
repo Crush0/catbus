@@ -1,0 +1,71 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "成功",
+ "data": {
+  "list": [
+   {
+    "feedType": 0,
+    "feed": {
+     "userInfo": {
+      "userId": 20000002,
+      "userName": "测试作者乙",
+      "icon": "https://img.dewu.com/dewu/test/author-2.jpg",
+      "isAnon": 0,
+      "relatedBrandInfo": {
+       "desc": "",
+       "brandId": 0,
+       "brandName": "",
+       "brandLogo": ""
+      }
+     },
+     "content": {
+      "contentId": 610000001,
+      "contentType": 0,
+      "title": "测试赞过：城市通勤跑鞋开箱",
+      "feedTitle": "测试赞过：城市通勤跑鞋开箱",
+      "content": "上脚两周的通勤跑鞋体验。",
+      "cover": {
+       "mediaType": "img",
+       "url": "https://img.dewu.com/dewu/test/like-cover.jpg",
+       "width": 1280,
+       "height": 1280
+      },
+      "media": {
+       "list": [
+        {
+         "mediaId": 720000001,
+         "mediaType": "img",
+         "url": "https://img.dewu.com/dewu/test/like-media.jpg",
+         "width": 1080,
+         "height": 1080
+        }
+       ],
+       "total": 1
+      },
+      "createAt": 1792000000
+     },
+     "counter": {
+      "readNum": 1200,
+      "lightNum": 88,
+      "replyNum": 6,
+      "collectNum": 3,
+      "shareNum": 1
+     }
+    }
+   }
+  ],
+  "likeTotalInfo": {
+   "allTotal": 1,
+   "postsTotal": 1,
+   "videoTotal": 0,
+   "newsTotal": 0,
+   "identTotal": 0,
+   "dpTotal": 0
+  },
+  "lastId": "610000001",
+  "seenNum": 0,
+  "tips": "",
+  "trendBoard": []
+ }
+}

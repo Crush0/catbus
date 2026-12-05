@@ -532,6 +532,165 @@ describe('dewu 命令（app 端）', () => {
     expect(calls2).toHaveLength(1)
   })
 
+
+  // ------------------------------------------------------------ 个人中心第三批（2026-12-05）
+
+  it('user likes：纯 Node GET uhomepage/contents tab=1，归一化 Item[]（App「赞过」页签）', async () => {
+    restoreFetch = stubBridgeFetchRefuse()
+    const calls = mock({
+      '/sns-rec/v1/uhomepage/contents': (p) => {
+        expect(p.url).toContain('userId=10000001')
+        expect(new URL(p.url).searchParams.get('tab')).toBe('1')
+        return json(fixture('uhomepage_contents_likes.json'))
+      },
+    })
+    const r = await cli('dewu', 'user', 'likes', '10000001', '--limit', '1')
+    expect(r.code).toBe(0)
+    expect(r.env.data).toHaveLength(1)
+    expect(r.env.data[0]).toMatchObject({
+      id: '610000001',
+      kind: 'image',
+      url: 'https://www.dewu.com/trend/610000001',
+      title: '测试赞过：城市通勤跑鞋开箱',
+      author: { id: '20000002', name: '测试作者乙' },
+      created_at: '2026-10-15T01:46:40+08:00',
+    })
+    expect(r.env.page).toEqual({ cursor: '610000001', has_more: true })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('user collects：纯 Node GET uhomepage/contents tab=2（App「收藏」页签，收藏的是帖子）', async () => {
+    restoreFetch = stubBridgeFetchRefuse()
+    const calls = mock({
+      '/sns-rec/v1/uhomepage/contents': (p) => {
+        expect(new URL(p.url).searchParams.get('tab')).toBe('2')
+        return json(fixture('uhomepage_contents_collects.json'))
+      },
+    })
+    const r = await cli('dewu', 'user', 'collects', '10000001')
+    expect(r.code).toBe(0)
+    expect(r.env.data[0]).toMatchObject({ id: '620000001', title: '测试收藏：鉴别师的一篇长文' })
+    // fixture lastId 为空 → 没有下一页
+    expect(r.env.page).toEqual({ cursor: null, has_more: false })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('user likes / collects：省略 user → me（未登录 AUTH_REQUIRED）', async () => {
+    restoreFetch = stubBridgeFetchRefuse()
+    const guest = await cli('dewu', 'user', 'likes')
+    expect(guest.code).toBe(3)
+    expect(guest.env.error).toMatchObject({ code: 'AUTH_REQUIRED' })
+    await importedDefault()
+    const calls = mock({
+      '/sns-rec/v1/uhomepage/contents': (p) => {
+        expect(p.url).toContain('userId=2985655707')
+        return json(fixture('uhomepage_contents_likes.json'))
+      },
+    })
+    const r = await cli('dewu', 'user', 'collects', '-a', 'default')
+    expect(r.code).toBe(0)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('want list：走桥 favorite/merge favorite/list，归一化 Item（分→元），无翻页游标', async () => {
+    guardSender()
+    const calls = stubBridge((p) => {
+      expect(String(p.url)).toContain('/api/v1/app/favorite/ice/merge/app/favorite/list')
+      expect(p.method).toBe('POST')
+      return { appBody: fixture('favorite_merge_list.json') }
+    })
+    await importedDefault()
+    const r = await cli('dewu', 'want', 'list', '-a', 'default')
+    expect(r.code).toBe(0)
+    expect(r.env.data).toHaveLength(1)
+    expect(r.env.data[0]).toMatchObject({
+      id: '107715935',
+      kind: 'goods',
+      url: 'https://www.dewu.com/router/goods/Index?productId=107715935',
+      title: '测试商品：体育卡整盒装 拜仁主题',
+      text: '测试规格甲',
+      cover: 'https://img.dewu.com/dewu/test/want-logo.png',
+      created_at: '2026-12-05T10:09:14+08:00',
+    })
+    expect(r.env.data[0].price).toEqual({ amount: 399, currency: 'CNY' })
+    // 一次取全：page 无游标
+    expect(r.env.page).toEqual({ cursor: null, has_more: false })
+    expect(calls).toHaveLength(1)
+  })
+
+  it('want list：游客 AUTH_REQUIRED（不碰桥、不发平台请求）', async () => {
+    guardSender()
+    const calls = stubBridge(() => ({ appBody: '{"code":200,"data":{"response":[]}}' }))
+    const r = await cli('dewu', 'want', 'list')
+    expect(r.code).toBe(3)
+    expect(r.env.error).toMatchObject({ code: 'AUTH_REQUIRED' })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('history list：走桥 sns-footmarks trace/spu-list，摊平按天分组，游标 rowKey；第二页空 + lastId null 结束', async () => {
+    guardSender()
+    const calls = stubBridge((p) => {
+      expect(String(p.url)).toContain('/sns-footmarks/v1/trace/spu-list')
+      const body = JSON.parse(p.body)
+      return { appBody: body.lastId === '' ? fixture('footmarks_spu_list.json') : fixture('footmarks_spu_list_p2.json') }
+    })
+    await importedDefault()
+    const r = await cli('dewu', 'history', 'list', '-a', 'default')
+    expect(r.code).toBe(0)
+    // 摊平:经常浏览 1 条 + 两个日期组各 1 条（同 spuId 的重复不去重）
+    expect(r.env.data).toHaveLength(3)
+    expect(r.env.data[0]).toMatchObject({
+      id: '105118456',
+      kind: 'goods',
+      title: '测试商品甲：专业实战篮球鞋',
+      cover: 'https://img.dewu.com/dewu/test/foot-a.jpg',
+    })
+    expect(r.env.data[0].price).toEqual({ amount: 199, currency: 'CNY' })
+    expect(r.env.page).toEqual({ cursor: '6075565892000SPU-9223370240459704316', has_more: true })
+    // 翻页:第二页空,lastId null → has_more false
+    const r2 = await cli('dewu', 'history', 'list', '-a', 'default', '--cursor', '6075565892000SPU-9223370240459704316')
+    expect(r2.code).toBe(0)
+    expect(r2.env.data).toEqual([])
+    expect(r2.env.page).toEqual({ cursor: null, has_more: false })
+    expect(calls).toHaveLength(2)
+  })
+
+  it('history list：游客 AUTH_REQUIRED', async () => {
+    guardSender()
+    const calls = stubBridge(() => ({ appBody: '{"code":200,"data":{"list":[]}}' }))
+    const r = await cli('dewu', 'history', 'list')
+    expect(r.code).toBe(3)
+    expect(r.env.error).toMatchObject({ code: 'AUTH_REQUIRED' })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('comment list 省略参数：走桥 GET uhomepage/replies（我的评论），空列表与游标', async () => {
+    guardSender()
+    await importedDefault()
+    const calls = stubBridge((p) => {
+      expect(String(p.url)).toContain('/sns-rec/v1/uhomepage/replies')
+      expect(String(p.url)).toContain('userId=2985655707')
+      expect(String(p.url)).toContain('type=0')
+      return { appBody: fixture('uhomepage_replies.json') }
+    })
+    const r = await cli('dewu', 'comment', 'list', '-a', 'default')
+    expect(r.code).toBe(0)
+    expect(r.env.data).toEqual([])
+    expect(r.env.page).toEqual({ cursor: null, has_more: false })
+    expect(calls).toHaveLength(1)
+    // 游标传回
+    mock({ '/sns-itr/v1/reply/content-reply-list': () => json(fixture('reply_list.json')) })
+  })
+
+  it('comment list 省略参数：未登录 AUTH_REQUIRED（不发桥请求）', async () => {
+    guardSender()
+    const calls = stubBridge(() => ({ appBody: '{"code":200,"data":{"list":[]}}' }))
+    const r = await cli('dewu', 'comment', 'list')
+    expect(r.code).toBe(3)
+    expect(r.env.error).toMatchObject({ code: 'AUTH_REQUIRED' })
+    expect(calls).toHaveLength(0)
+  })
+
   it('user get：游客 AUTH_REQUIRED（身份接口 auth required）', async () => {
     const calls = stubBridge(() => ({ appBody: '{"code":200,"data":{}}' }))
     const r = await cli('dewu', 'user', 'get', 'me')

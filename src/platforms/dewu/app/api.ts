@@ -340,3 +340,23 @@ export const productReviewList = (c: DewuClient, spuId: string, opts: { limit?: 
   if (opts.lastId) q.push(['lastId', opts.lastId])
   return c.get('/sns-rec/v1/dp/content/folded-list', q)
 }
+
+// ------------------------------------------------------------ 个人中心（2026-12-05 第三批，App「我的主页」各页签）
+
+/**
+ * 用户主页「赞过 / 收藏」页签（uhomepage/contents，GET 纯 Node 实测 200）。
+ * tab=1 赞过、tab=2 收藏（0 动态，post list 在用）；公开页签，带 userId 即可。
+ */
+export const uhomepageContentsTab = (c: DewuClient, userId: string, tab: 1 | 2, opts: { limit?: number; lastId?: string } = {}) => {
+  const q: [string, Scalar][] = [
+    ['userId', userId],
+    ['limit', opts.limit ?? 21],
+    ['tab', tab],
+    ['type', 0],
+    ['seenNum', 0],
+    ['gesture', 0],
+    ['showSpu', 0],
+  ]
+  if (opts.lastId) q.push(['lastId', opts.lastId])
+  return c.get('/sns-rec/v1/uhomepage/contents', q)
+}

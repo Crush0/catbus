@@ -482,3 +482,132 @@ export function userFromIndex(data: Rec, fallbackId: string): User {
     },
   }
 }
+
+// ------------------------------------------------------------ 个人中心（2026-12-05 第三批）
+
+/** 想要列表（favorite/merge favorite/list）条目：data.response[]，一次取全、无翻页游标。 */
+export function wantEntries(resp: Rec): Rec[] {
+  const data = resp?.data
+  const list = data && typeof data === 'object' && Array.isArray(data.response) ? data.response : []
+  return list.filter((e: Rec) => e && typeof e === 'object' && e.spuId != null)
+}
+
+/** 想要条目 → 统一 Item（kind goods）。价格分 → 元；收藏时间 favoriteTime（秒）为 created_at。 */
+export function wantItem(entry: Rec, raw?: unknown): Item {
+  const fav: Rec = entry.favoriteProperties && typeof entry.favoriteProperties === 'object' ? entry.favoriteProperties : {}
+  const id = n.id(entry.spuId)
+  const wirePrice = entry.showPrice ?? entry.minPrice ?? entry.price
+  const properties = n.str(fav.properties)
+  return n.item(
+    {
+      id,
+      kind: 'goods',
+      url: id ? `https://www.dewu.com/router/goods/Index?productId=${id}` : n.url(entry.redirectUrl),
+      title: n.str(fav.name),
+      // 规格名（properties：「拜仁慕尼黑」）放正文；propertiesJson 形态兜底
+      text: properties ?? null,
+      author: null,
+      created_at: n.time(entry.favoriteTime),
+      cover: n.url(fav.logoUrl),
+      media: [],
+      stats: {},
+      price: n.price(typeof wirePrice === 'number' ? wirePrice / 100 : wirePrice),
+      // isDel/isHide 的条目 App 里仍显示（置灰），不下架的输出 null
+      status: entry.isOff === 1 ? 'off_shelf' : null,
+    },
+    raw ?? entry,
+  )
+}
+
+/**
+ * 商品足迹（sns-footmarks trace/spu-list）：data.list[] 是按天分组的 {day, list[{}]}，
+ * data.head.list[] 是「经常浏览」汇总（同条目形状）。摊平成条目列表。
+ */
+export function footmarksEntries(resp: Rec): Rec[] {
+  const data = resp?.data
+  if (!data || typeof data !== 'object') return []
+  const out: Rec[] = []
+  // 顺序照 App「我的足迹」:先「经常浏览」汇总,再按天的浏览记录
+  for (const e of data.head && typeof data.head === 'object' && Array.isArray(data.head.list) ? data.head.list : []) {
+    if (e && typeof e === 'object') out.push(e)
+  }
+  for (const group of Array.isArray(data.list) ? data.list : []) {
+    if (group && typeof group === 'object' && Array.isArray(group.list)) out.push(...group.list)
+  }
+  return out.filter((e: Rec) => e && typeof e === 'object' && e.spuId != null)
+}
+
+/** 足迹条目 → 统一 Item（kind goods）。浏览时间 time（毫秒）为 created_at。 */
+export function footmarksItem(entry: Rec, raw?: unknown): Item {
+  const id = n.id(entry.spuId)
+  const wirePrice = entry.price
+  return n.item(
+    {
+      id,
+      kind: 'goods',
+      url: id ? `https://www.dewu.com/router/goods/Index?productId=${id}` : n.url(entry.redirect),
+      title: n.str(entry.title),
+      text: n.str(entry.tips) || null,
+      author: null,
+      created_at: entry.time != null ? n.time(entry.time) : null,
+      cover: n.url(entry.logoUrl),
+      media: [],
+      stats: {},
+      price: n.price(typeof wirePrice === 'number' ? wirePrice / 100 : wirePrice),
+      status: entry.isOff === 1 ? 'off_shelf' : null,
+    },
+    raw ?? entry,
+  )
+}
+
+/**
+ * 我的评论（uhomepage/replies）。测试账号没有评论记录，条目形状没有非空样本可对拍；
+ * 按 sns 回复（replyId…）与帖子 feed（content.contentId…）两形状防御解析，拿到真实
+ * 样本后再收紧。
+ */
+export function myReplyEntries(resp: Rec): Rec[] {
+  const data = resp?.data
+  const list = data && typeof data === 'object' && Array.isArray(data.list) ? data.list : []
+  return list.filter((e: Rec) => e && typeof e === 'object')
+}
+
+export function myReplyToComment(entry: Rec, selfId: string, raw?: unknown): Comment {
+  const feed: Rec | undefined = entry.feed && typeof entry.feed === 'object' ? entry.feed : undefined
+  const content: Rec = (feed?.content ?? entry.content ?? {}) as Rec
+  const u: Rec = (feed?.userInfo ?? entry.userInfo ?? {}) as Rec
+  const counter: Rec = (feed?.counter ?? entry.counter ?? {}) as Rec
+  const list: any[] = Array.isArray(content.media?.list) ? content.media.list : []
+  const media: Media[] = list
+    .map((m: any) => {
+      const url = n.url(m?.url)
+      return url ? n.media({ type: m?.mediaType === 'video' ? 'video' : 'image', url }) : null
+    })
+    .filter((m): m is Media => m != null)
+  const id = n.idOrNull(entry.replyId) ?? n.idOrNull(content.contentId) ?? n.idOrNull(entry.id)
+  // 被评论的对象：feed 形状是被评论的帖子（contentId），回复形状是 contentId 字段
+  const target = n.idOrNull(entry.contentId) ?? n.idOrNull(content.contentId)
+  return n.comment(
+    {
+      id: id ?? '',
+      item_id: target ?? '',
+      parent_id: entry.pid ? n.id(entry.pid) : null,
+      author: n.userRef({ id: u.userId ?? selfId, name: u.userName, url: null, avatar: u.icon }),
+      text: n.str(entry.content) ?? n.str(content.content) ?? '',
+      media,
+      created_at: n.time(entry.createTime ?? content.createAt),
+      stats: {
+        likes: n.count(counter.lightNum),
+        replies: n.count(counter.replyNum),
+      },
+    },
+    raw ?? entry,
+  )
+}
+
+/** 我的评论的游标（data.lastId）与总数（replyTotalInfo.allTotal）。 */
+export function myReplyPageInfo(resp: Rec): { nextCursor: string | null; total: number | null } {
+  const data = resp?.data ?? {}
+  const lastId = typeof data.lastId === 'string' && data.lastId ? data.lastId : null
+  const total = n.count(data.replyTotalInfo?.allTotal)
+  return { nextCursor: lastId, total }
+}

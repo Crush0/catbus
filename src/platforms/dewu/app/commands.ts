@@ -1,3 +1,4 @@
+import { idOrNull } from '../../../core/normalize.js'
 import { paged } from '../../../core/toolkit.js'
 import { CatbusError } from '../../../core/errors.js'
 import type { HandlerContext } from '../../../core/registry.js'
@@ -25,10 +26,17 @@ import {
   searchPageInfo,
   similarEntries,
   suggestionKeywords,
+  footmarksEntries,
+  footmarksItem,
+  myReplyEntries,
+  myReplyPageInfo,
+  myReplyToComment,
   userFromIndex,
   userRelationEntries,
   userRelationItem,
   userPostItem,
+  wantEntries,
+  wantItem,
 } from './normalize.js'
 import { authImport, authLogin, authMint, authStatus, jwtPayload } from './profile.js'
 
@@ -322,13 +330,38 @@ export async function postSearch(ctx: HandlerContext): Promise<Item[]> {
 }
 
 /**
- * 评论列表（得物）。两种：帖子评论（GET /sns-itr/v1/reply/content-reply-list，纯 Node）
- * 和商品评价（GET /sns-rec/v1/dp/content/folded-list，纯 Node，App 商品详情「评价」页签）。
- * 参数是商品 URL 时按商品处理；纯 ID 时要加 --product，否则按帖子处理（AGENTS 4.8）。
+ * 评论列表（得物）。三种：帖子评论（GET /sns-itr/v1/reply/content-reply-list，纯 Node）、
+ * 商品评价（GET /sns-rec/v1/dp/content/folded-list，纯 Node，App 商品详情「评价」页签），
+ * 以及省略参数时的「我的评论」（GET /sns-rec/v1/uhomepage/replies，走桥——登录私有数据
+ * 绑活会话身份，同 user-index）。参数是商品 URL 时按商品处理；纯 ID 时要加 --product，
+ * 否则按帖子处理（AGENTS 4.8）。楼中楼在 child.replyList 里预览，楼中楼翻页未接。
  */
 export async function commentList(ctx: HandlerContext): Promise<{ data: Comment[]; page: Page }> {
   const arg = String(ctx.args.item ?? '')
   const limit = typeof ctx.options.limit === 'number' ? ctx.options.limit : PAGE_DEFAULT
+  // 省略参数 = 我的评论（App 用户主页「评论」页签的接口）
+  if (!arg.trim()) {
+    const self = selfUserId(ctx)
+    if (!self) {
+      throw new CatbusError('AUTH_REQUIRED', '查看自己的评论需要先登录', {
+        hint: 'catbus dewu auth login（或 auth import）',
+      })
+    }
+    const r = await bridgeIdentityRequest(ctx, {
+      path: '/sns-rec/v1/uhomepage/replies',
+      method: 'GET',
+      query: [
+        ['userId', self],
+        ['lastId', typeof ctx.cursor === 'string' ? ctx.cursor : ''],
+        ['limit', limit],
+        ['type', 0],
+      ],
+    })
+    const comments = myReplyEntries(r).map((e) => myReplyToComment(e, self, e))
+    const { nextCursor } = myReplyPageInfo(r)
+    const hasMore = nextCursor != null && comments.length > 0
+    return paged(comments, nextCursor, hasMore)
+  }
   const asProduct = ctx.options.product === true
   // 商品 URL（含 productId/spuId 参数）自动按商品处理；纯 ID 要 --product
   const goodsFromUrl = parseGoodsId(arg)
@@ -465,3 +498,58 @@ export async function itemRelated(ctx: HandlerContext): Promise<{ data: Item[]; 
   // 响应没有翻页游标，一次取全
   return paged(similarEntries(r).map((e) => searchGoodsItem(e, e)), null, false)
 }
+
+// ------------------------------------------------------------ 个人中心（2026-12-05 第三批）
+
+/**
+ * 用户主页「赞过 / 收藏」页签（GET /sns-rec/v1/uhomepage/contents tab=1|2，纯 Node 实测 200）。
+ * 公开页签（带 userId 即可）；省略 <user> 时为当前账号。游标 data.lastId。
+ */
+async function uhomepageTab(ctx: HandlerContext, tab: 1 | 2): Promise<{ data: Item[]; page: Page }> {
+  const userId = resolveSelfOrOther(ctx, ctx.args.user, tab === 1 ? '赞过' : '收藏')
+  if (!userId) throw new CatbusError('USAGE', '缺少用户参数', {})
+  const client = new DewuClient(ctx)
+  const limit = typeof ctx.options.limit === 'number' ? ctx.options.limit : PAGE_DEFAULT
+  const r = await api.uhomepageContentsTab(client, userId, tab, { limit, lastId: ctx.cursor ?? undefined })
+  const items = feedListEntries(r).map((e) => userPostItem(e, e))
+  const { nextCursor } = feedListPageInfo(r)
+  const hasMore = nextCursor != null && items.length > 0
+  return paged(items, nextCursor, hasMore)
+}
+
+/** 赞过（App 用户主页「赞过」页签）。 */
+export async function userLikes(ctx: HandlerContext): Promise<{ data: Item[]; page: Page }> {
+  return uhomepageTab(ctx, 1)
+}
+
+/** 收藏的帖子（App 用户主页「收藏」页签）。 */
+export async function userCollects(ctx: HandlerContext): Promise<{ data: Item[]; page: Page }> {
+  return uhomepageTab(ctx, 2)
+}
+
+/**
+ * 想要的商品（POST /api/v1/app/favorite/ice/merge/app/favorite/list，走桥——api/v1/app 族
+ * 纯 Node 实测 460）。响应 data.response[] 一次取全、没有翻页游标；请求体用 App 同款最小集
+ * （实测 {} 即 200）。
+ */
+export async function wantList(ctx: HandlerContext): Promise<{ data: Item[]; page: Page }> {
+  const r = await bridgeIdentityRequest(ctx, { path: '/api/v1/app/favorite/ice/merge/app/favorite/list', body: {} })
+  const items = wantEntries(r).map((e) => wantItem(e, e))
+  return paged(items, null, false)
+}
+
+/**
+ * 商品足迹（POST /sns-footmarks/v1/trace/spu-list）。虽然挂在 sns 前缀下，实测纯 Node
+ * （与 App 同 JWT/SK/头族对齐矩阵）仍报「游客请登录」——我的足迹是登录私有数据、绑活会话
+ * 身份（同 user-index 的身份族），走本机签名桥代发。请求体 {lastId}；游标 data.lastId
+ * （rowKey，2026-12-05 实测：第一页 2 条 + lastId，第二页 0 条、lastId null）。
+ */
+export async function historyList(ctx: HandlerContext): Promise<{ data: Item[]; page: Page }> {
+  const lastId = typeof ctx.cursor === 'string' ? ctx.cursor : ''
+  const r = await bridgeIdentityRequest(ctx, { path: '/sns-footmarks/v1/trace/spu-list', body: { lastId } })
+  const items = footmarksEntries(r).map((e) => footmarksItem(e, e))
+  const nextCursor = idOrNull((r?.data ?? {})['lastId'])
+  const hasMore = nextCursor != null && items.length > 0
+  return paged(items, nextCursor, hasMore)
+}
+

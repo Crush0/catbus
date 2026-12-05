@@ -1,0 +1,15 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "成功",
+ "data": {
+  "list": [],
+  "lastId": "",
+  "privacyStatus": 2,
+  "replyTotalInfo": {
+   "allTotal": 0,
+   "publicTotal": 0,
+   "privateTotal": 0
+  }
+ }
+}
