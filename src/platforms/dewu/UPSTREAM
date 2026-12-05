@@ -203,3 +203,35 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
     entry-search-screen / rank_words / trace-spu-list 先回来（screen 200，98 组筛选项，
     至此全部 identity 族命令当日实测 200）；被打最重的 detailV5 / entry-search-list /
     favorite-merge-list 仍在逐桶恢复。惩罚不随停发立即解除，也不一次性全解。
+
+## 2026-12-05 晚间:sz_sk 下发通道（auth mint 去模拟器）逆向记录（进行中）
+
+目标:`auth mint` 纯 Node 化。先于 mint 逆向出的部署通道结论:
+
+1. **sz_sk 交付点**:`POST https://dav.dewu.com/call`(bootstrap,dsn `d=gk`、`sk=`、`ltoken=`
+   全空,hk=64hex)→ 响应 JSON `{"c":"10000","k":"<b64(sz_sk)>","stoken":"<nekot值>","adk":
+   "<16B b64>","ev":"<32hex>","sm":"<bssm 回显>","s":{配置}}`——**sz_sk 明文(b64)在响应 k 字段**。
+   SDK 据此写 `files/<stone>`(92B,SK+nekot)与 MMKV。此前「SK 在 dynop 解出」的结论作废:
+   dyn 会话(dynka→/da/ka→dynkr→dynse→dynop)是 SK 之后的持续通道建立,SK 交付不依赖它。
+2. **重放**:同一 bootstrap 请求原样重放 → 200、同一 SK、新 stoken(stoken 每次轮换);
+   dsn 的 cst/hk 不校验。**hk = sha256(请求体字符串)**(dsn 唯一可复现派生)。
+3. **SK = f(载荷身份字段)** 服务端确定性映射:同一 uuid(设备 ifaid)跨 pm clear 多轮重铸
+   同一 SK;payload/prefix 翻 1 位 → SK 变 + stoken 变空(bssm 完整性破坏,sm 空)。
+   SK 恒以 `9UF0` 开头(92 字符)。
+4. **封印形态**:请求体 = `b64url(64字符前缀 + ~3247B 二进制)`。前缀每轮不同(32 大写hex +
+   32 小写混杂),参与解密(换前缀 → SK 变);前缀非密钥明发(AES-128/256、RC4 常规模式全败)。
+   payload 重复 16B 块跨轮恒等(f6724c52…/2aa4bcc0…/fc3610cf… 各 ×2)→ **ECB + 固定密钥**
+   的块密码特征;尾部 288B 恒等段 = 稳定明文字段。明文 = adi 上下文(adi\x1c 键值,与 dynse
+   blob 同格式;封印时刻内存态为 \x00 分隔字段,含 ifaid/sk=""(空)/stoken/ltoken="")。
+   S-box/Rcon 表在 libszstone(0x194860/0x194960/0x194848),但引用点全在 GameVMP VM 化
+   扁平函数里(计算跳转、无常规序首);全镜像扫 AES-128/256 轮密钥扩展零命中 → 密钥运行时派生。
+5. **NCall 标签表**(SZStone.java):287=getAdi()、288=getGdk()、291=getLtoken、294=getStoken(ctx)、
+   296=getStoneUUID(ctx)、297/298=initStoneSDK(context,option[,z],callback)→ 回调
+   (SK, newDevice)。/call 的 dsn 构造与封印在 GameVMP VM 内(Java 源无痕迹)。
+   SzSdk natives:adi/gadi/gdk/gdm/gst/lf/ltk/ltn/upt/vdi/vt(lf 各布尔组合在裸 unidbg 返回 null)。
+6. **铸造剩余未知**:封印算法(VM 内)。路线:unidbg GmpTransplant(真机 dump 的 libGameVMP
+   移植,NCall.IL 手动驱动已验证 305/532/595)驱动 tag 287(getAdi)与 298(initStoneSDK,
+   假 Context/Option)完整铸造;未闭合前 `auth mint` 维持铸造工厂路线。
+   独立证据链文件(真机与 unidbg 抓取,不进版本控制):
+   `/Users/ytc/Desktop/rea-work/dewu/UNIDBG.md`(M-MINT 轮 9-17)、
+   `extract/mint-tuples/`(各轮协商元组与请求素材)。
