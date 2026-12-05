@@ -282,8 +282,66 @@ export const contentSearch = (c: DewuClient, kw: string, opts: { itemType?: numb
 
 export type { QueryInput }
 
-/** 个人主页（biz-aggregate/me/user-index，登录态；App 抓包 2026-12-03）。GET 405，实为无参 POST。 */
+/**
+ * 个人主页（biz-aggregate/me/user-index，登录态）。2026-12-05 无设备实测：POST JSON 纯 Node
+ * 可通（body 预填 loginToken + 头 cookieToken=duloginToken，见 client.ts），不再走签名桥。
+ */
 export const userIndex = (c: DewuClient) => c.postJson('/api/v1/app/biz-aggregate/me/user-index', {})
+
+// ------------------------------------------------------------ 商品（identity 族，2026-12-05 无设备实测全部纯 Node）
+
+/** 商品详情（POST /api/v1/app/index/ice/flow/product/detailV5）。App wire：data 信封加密，实测明文 body 服务端也接受。 */
+export const detailV5 = (c: DewuClient, spuId: string) =>
+  c.postJson('/api/v1/app/index/ice/flow/product/detailV5', { spuId: /^\d+$/.test(spuId) ? Number(spuId) : spuId })
+
+/** 商品搜索（POST /api/v1/app/search/entry/search/list）。body 字段与顺序照 App 抓包（drain）。 */
+export const entrySearchList = (c: DewuClient, body: Record<string, unknown>) =>
+  c.postJson('/api/v1/app/search/entry/search/list', body)
+
+/** 搜索筛选面板（POST /api/v1/app/search/entry/search/screen，item categories 数据源）。 */
+export const entrySearchScreen = (c: DewuClient, title: string) =>
+  c.postJson('/api/v1/app/search/entry/search/screen', { title, scene: 'trans_product', initFilter: {} })
+
+/** 相似商品 / 同款推荐（POST /api/v1/app/index/ice/similar/similar-spu-list）。响应无翻页游标。 */
+export const similarSpuList = (c: DewuClient, spuId: string) =>
+  c.postJson('/api/v1/app/index/ice/similar/similar-spu-list', { spuId: /^\d+$/.test(spuId) ? Number(spuId) : spuId })
+
+/** 搜索联想（POST /api/v1/app/search/lexicon/v2/suggestion）。body 字段照 App 反编译。 */
+export const lexiconSuggestion = (c: DewuClient, kw: string) =>
+  c.postJson('/api/v1/app/search/lexicon/v2/suggestion', {
+    title: kw,
+    contentGuideType: '0',
+    suggestSource: 'search',
+    searchSource: 'search',
+    ext: {},
+  })
+
+/**
+ * 热搜词（GET /api/v1/app/search/lexicon/v1/rank_words，App 搜索页热榜）。
+ * identity GET：canonical 的 loginToken 必须是真实 duloginToken（服务端从 duloginToken 头
+ * 取值校验），且不发 dhw/ltk（2026-12-05 纯 Node 实测 200，exp29 W1 —— 无设备，不再走桥）。
+ */
+export const rankWords = (c: DewuClient) => c.get('/api/v1/app/search/lexicon/v1/rank_words', [], APP_HOST, { identity: true })
+
+// ------------------------------------------------------------ 个人中心 / 登录私有数据（identity GET / POST，纯 Node）
+
+/**
+ * 我的评论（GET /sns-rec/v1/uhomepage/replies，App 用户主页「评论」页签）。
+ * identity GET：canonical 带真实 loginToken、头 cookieToken=duloginToken。游标 data.lastId。
+ */
+export const uhomepageReplies = (c: DewuClient, userId: string, opts: { limit?: number; lastId?: string } = {}) => {
+  const q: [string, Scalar][] = [['userId', userId]]
+  if (opts.limit != null) q.push(['limit', opts.limit])
+  if (opts.lastId) q.push(['lastId', opts.lastId])
+  q.push(['type', 0])
+  return c.get('/sns-rec/v1/uhomepage/replies', q, APP_HOST, { identity: true })
+}
+
+/** 想要的商品（POST /api/v1/app/favorite/ice/merge/app/favorite/list）。data.response[] 一次取全。 */
+export const favoriteMergeList = (c: DewuClient) => c.postJson('/api/v1/app/favorite/ice/merge/app/favorite/list', {})
+
+/** 商品足迹（POST /sns-footmarks/v1/trace/spu-list）。游标 data.lastId（rowKey）。 */
+export const traceSpuList = (c: DewuClient, lastId = '') => c.postJson('/sns-footmarks/v1/trace/spu-list', { lastId })
 
 // ------------------------------------------------------------ 用户主页 / 关注粉丝（纯 Node，2026-12-04 实测）
 

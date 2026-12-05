@@ -103,15 +103,25 @@ export function newSign(body: unknown, uuid: string): [string, string, string] {
 export type QueryInput = Record<string, Scalar> | [string, Scalar][]
 
 /**
- * GET canonical =（query − newSign）∪ {loginToken:'', platform, timestamp, uuid, v}。
+ * GET canonical =（query − newSign）∪ {loginToken, platform, timestamp, uuid, v}。
  * query 值全部按字符串参与（parse_qsl 语义，空值保留）；ts 为 13 位毫秒串，
  * canonical 与请求头 timestamp 必须同值。
+ * loginToken 默认空串（上游 wire 14/14 真值）；identity GET（2026-12-05 无设备实测，
+ * rank_words 严格校验）传真实 duloginToken——它不进 URL query，只在 canonical 与
+ * duloginToken 头里。
  */
-export function queryCanonical(query: QueryInput, ts: string | number, uuid: string, platform = PLATFORM, v = V): string {
+export function queryCanonical(
+  query: QueryInput,
+  ts: string | number,
+  uuid: string,
+  platform = PLATFORM,
+  v = V,
+  loginToken = '',
+): string {
   const pairs = Array.isArray(query) ? query : Object.entries(query)
   const fields: Record<string, string> = {}
   for (const [k, val] of pairs) if (k !== 'newSign') fields[k] = String(val)
-  if (!('loginToken' in fields)) fields['loginToken'] = ''
+  if (!('loginToken' in fields)) fields['loginToken'] = loginToken
   if (!('platform' in fields)) fields['platform'] = platform
   if (!('timestamp' in fields)) fields['timestamp'] = String(ts)
   if (!('uuid' in fields)) fields['uuid'] = uuid
