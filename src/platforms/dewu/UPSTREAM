@@ -19,7 +19,7 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
     newSign 走 GET/query 族，POST 空体——已按上游移植）
 
 2026-12-04 扩展的接口面（反编译 APK 6.4.5 定位 + 桥/纯 Node 实测，见 AGENTS 4.7 dewu 行）:
-  商品（服务端强校验超出纯算签名——纯 Node 实测 460，走本机签名桥）:
+  商品（服务端强校验超出纯算签名——纯 Node 实测 460，走本机签名桥；2026-12-05 起纯 Node，见文末第四批）:
     entry_search_list    POST /api/v1/app/search/entry/search/list（→ item search）
                          body: {title(关键词), scene:'trans_product', sortType, sortMode,
                          showHot:1, limit, page(0起), lastId, abTest:[], extInfo{},
@@ -66,7 +66,7 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
                          /sns-dp-rec/v1/dp/content/flow {spuId,propertyValueId,abFields}）
                          响应 data{list[{feedType,feed{...}}],lastId(JSON 字符串游标)}；
                          feed 形状与帖子一致，行内无 lastId 时无下一页
-  走桥（api/v1/app 路径族，同商品族强校验；桥代发实测 200）:
+  走桥（api/v1/app 路径族，同商品族强校验；桥代发实测 200；2026-12-05 起纯 Node，见文末第四批）:
     lexicon_suggestion   POST /api/v1/app/search/lexicon/v2/suggestion（→ keyword suggest）
                          body: {title(输入), contentGuideType:'0', suggestSource:'search',
                          searchSource:'search', ext:{}}（照 libs/common_search 反编译）；
@@ -116,7 +116,8 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       collectTotalInfo, lastId}；游标 data.lastId
   走桥（登录私有数据，绑活会话身份——纯 Node 实测「游客请登录/请先登录」，
   把 JWT/SK/shumeiid/cookieToken/duloginToken/ipvx 全对齐 App 实抓值仍拒；
-  api/v1/app 族纯 Node 460）:
+  api/v1/app 族纯 Node 460；2026-12-05 起纯 Node，见文末第四批——根因是
+  cookieToken/duloginToken 与 POST loginToken 两个字段）:
     favorite_merge_list  POST /api/v1/app/favorite/ice/merge/app/favorite/list（
                          → want list；App「我想要的」页）
                          body {} 实测 200（App 全量 body 带的就是 abTest/extMap/
@@ -147,3 +148,58 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
                          （足迹内容/活动页签；实测响应 data{list:[]}）
     favorite_mix_feed    POST /api/v1/app/index/ice/flow/favorite-mix-feed
                          {lastId,limit,scene:3,tabCode}（想要页推荐流，非个人数据）
+
+2026-12-05 第四批（无设备接入定案——catbus 全部 dewu 命令纯 Node，模拟器 / frida /
+  签名桥在生产路径退役；桥只留作对拍工具。以下实验脚本在 /tmp/dewu-exp/（exp1–exp31），
+  真机 wire 语料 wire2.jsonl（模拟器 App 经 dumpserver2 抓的原始 HTTP 请求））:
+
+  背景与判定顺序: 桥代发此前定性为「identity 族必须走桥」的依据（5.12 旧文）是纯 Node
+  实测 460 / 401 /「游客请登录」。本批逐接口二分（垃圾值 / 逐项删除）后推翻——被拒的
+  不是「缺风控头族」，是请求形态差两个字段。
+
+  E1 cookieToken = duloginToken（B6 二分，决定性）:
+    staticHeaders 里 cookieToken 是空串占位；GET 类接口的登录识别读这个头。空值 →
+    7999「游客请登录」（此前定性为「绑活会话身份」的根因之一）；填真实 duloginToken 后
+    identity GET 全部 200。风控头族 sks/skc/skt/adi/stoken **不参与**（垃圾值/删除均 200）。
+  E2 POST body 预填 loginToken（exp7 二分，决定性）:
+    App 的 ad.g JSON 包装类 builder 预填 loginToken/platform/timestamp/v，loginToken
+    参与 canonical。漏了它 identity 族 POST（user-index / entry search / detailV5 /
+    similar / suggestion / favorite list / trace list）401「签名认证失败」或 7999。
+    （catbus postJson 现已预填；桥代发时 App 自己包装，所以 catbus 交给桥的 body 不带。）
+  E3 GET canonical 可选真实 loginToken（identity GET）:
+    canonical(GET) 公式的 loginToken 段用真实 duloginToken（值经 duloginToken 头携带，
+    不进 URL）。rank_words 严格校验这一点（exp29 W1）；uhomepage/replies 同（exp30 M1/M2）。
+    同时 identity GET 不发 dhw（rank_words 校验 dhw 值——纯算的 dhw 被拒，见 E5）。
+  E4 风控头族 sks/skc/skt/adi/stoken 在 identity 族接口**不校验**（exp7 全套二分 +
+    exp22 垃圾 family + E-C 未消耗 nonce 实验）:
+    - user-index 带全家垃圾值仍 200 登录态（exp7-results.json 逐行）;
+    - 全删（不发）同样 200 —— 服务端对这些接口根本不读该族;
+    - adi 尾部 F(plain,counter,tv_init) 未闭合不影响任何已实现路径（M-ADI 旧证仍成立，
+      只对带 sks 的「特殊请求」接口有意义，如 485 滑块提交——那条链路人工兜底不走纯算）。
+  E5 唯一 dhw 强校验例外：rank_words（keyword hot）:
+    canonical 不含 dhw，但头里带 dhw 时服务端校验「dhw 值与该会话 App 内部状态一致」，
+    纯算的 dhw 被拒（exp26/exp27）；**不发 dhw**（identity GET）即过（exp29 W1 200）。
+    entry/search/screen 同样强校验 dhw（exp31 S4 无 dhw → 401「签名认证失败」），
+    但纯算 dhw 可过（entry/search/list 实测 200）——只 rank_words 反常。
+  E6 anti-replay：family 值单次有效、非连接/TLS 绑定（E-C 实验：模拟器抓的未消耗
+    nonce 头在本机纯 Node 发 → 200），所以「抓头回放」路线曾被 460 拒的原因是时效，
+    不是绑定；生产路径不需要它们。
+  E7 响应加密由 sks 头触发：不带 sks → 明文响应（resp-wl-*.json）。catbus 不带 sks。
+
+  无设备全量实测矩阵（2026-12-05，模拟器关闭、`pkill bridge.py && emu kill` 后，默认账号）:
+    user get me / item get / item search / item related / keyword suggest /
+    keyword hot / want list / history list / comment list(我的评论) /
+    feed list / post search / user get <id> / auth status   → 全部 200 真数据
+    item categories（entry/search/screen）                   → 460（见下，属端点风控冷却）
+  entry/search/screen 纯 Node 定性（exp31）:
+    dhw 强校验（无 dhw 401「签名认证失败」）；body 形态 {title,scene:'trans_product',
+    initFilter:{}} 与上游 Python 一致；变体（空 title / 全量装饰字段 / scene:'all'）
+    均 460——460 是该身份在该端点被打热的边缘快拒（2026-12-01 定律），与请求形态无关
+    （list 同形态同身份 200）。等待冷却后复测；冷却期半小时级。
+    补充（2026-12-05 晚）：连续的 460 退避重发（CLI 每次跨 ~70s 四发 × 多次）会把冷却
+    拉长到小时级——list 与 screen 一起热，静置 >1.5h 后仍 460。排查这类 460 时先完全
+    停发再等，不要靠重发探测；同形态 200 的 list（同日早些时候）即可证明形态正确。
+    恢复实测（停发 ~3h 后，2026-12-05 23:00）：恢复是**按端点渐进**的——user-index /
+    entry-search-screen / rank_words / trace-spu-list 先回来（screen 200，98 组筛选项，
+    至此全部 identity 族命令当日实测 200）；被打最重的 detailV5 / entry-search-list /
+    favorite-merge-list 仍在逐桶恢复。惩罚不随停发立即解除，也不一次性全解。

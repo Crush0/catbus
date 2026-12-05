@@ -44,6 +44,7 @@
 
 ### Changed
 
+- 得物（dewu）：全部接口改为纯 Node 直发，不再需要本机签名桥（模拟器 + frida）——身份与商品接口此前被判定「必须桥代发」的根因是请求形态差两个字段：`cookieToken` 头要填 `duloginToken`、POST JSON body 要预填 `loginToken`（App `ad.g` 包装类的 builder 语义，loginToken 参与签名 canonical）；风控头族 `sks/skc/skt/adi/stoken` 经逐接口二分证明服务端不校验，不再发送。`keyword hot` 的 canonical 用真实 loginToken（identity GET，不发 dhw）。`catbus config` 的 `dewu.bridge_url` 项与环境变量 `CATBUS_DEWU_BRIDGE` 移除；`auth mint`（可选的设备铸造）不变，仍是本地逆向环境的例外。证据链见 `src/platforms/dewu/UPSTREAM`「2026-12-05 第四批」
 - 内部：`src/cli/exec.ts` 提供进程内运行命令的 `prepare` / `invoke`，按 `runPlatform` 的顺序调用 `dispatch.ts` 里同一批校验、身份解析、凭证落盘函数，TUI 只经它运行命令；`dispatch.ts` 里这几个函数改为导出，`--auto-bind` 的检查和 `auth status` 的回写各抽成一个函数，CLI 行为不变。`tests/exec.test.ts` 检查两条路径结果一致
 
 ### Fixed

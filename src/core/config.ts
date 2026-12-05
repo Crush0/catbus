@@ -5,13 +5,11 @@ import { CatbusError } from './errors.js'
 import { readTextIfExists, writeFileAtomic } from './fsutil.js'
 import { configFile } from './paths.js'
 
-/** config.toml（AGENTS 5.5、5.7、5.12）：proxy、timeout、<platform>.proxy、youtube.browser、discord.browser、dewu.bridge_url。 */
+/** config.toml（AGENTS 5.5、5.7）：proxy、timeout、<platform>.proxy、youtube.browser、discord.browser。 */
 
 export const DEFAULT_TIMEOUT = 30
 const PROXY_SCHEMES = ['http:', 'https:', 'socks4:', 'socks5:', 'socks5h:']
-const KEYS_HINT = '可用的配置项：proxy、timeout、<platform>.proxy、youtube.browser、discord.browser、dewu.bridge_url'
-/** 回环主机名：dewu.bridge_url 只允许连本机，拒绝任何外部地址（AGENTS 5.5、5.12）。 */
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]'])
+const KEYS_HINT = '可用的配置项：proxy、timeout、<platform>.proxy、youtube.browser、discord.browser'
 
 type Table = Record<string, unknown>
 
@@ -45,26 +43,6 @@ export function checkBrowser(value: string): string {
   return value
 }
 
-/**
- * dewu.bridge_url：本机得物签名桥的地址（AGENTS 5.12）。只接受 http、主机必须是回环地址
- * （127.0.0.1 / localhost / ::1）——桥代发的是带真实登录态的身份请求，只能连本机，绝不外发。
- */
-export function checkBridgeUrl(value: string): string {
-  let url: URL
-  try {
-    url = new URL(value)
-  } catch {
-    throw new CatbusError('USAGE', `桥地址不合法：${value}`, { hint: '例如 http://127.0.0.1:8765' })
-  }
-  if (url.protocol !== 'http:') {
-    throw new CatbusError('USAGE', `桥地址只支持 http：${value}`, { hint: '本机签名桥用明文 http，例如 http://127.0.0.1:8765' })
-  }
-  if (!LOOPBACK_HOSTS.has(url.hostname)) {
-    throw new CatbusError('USAGE', `桥地址只能是本机回环地址：${value}`, { hint: '只允许 127.0.0.1 / localhost / ::1（桥会代发带登录态的请求，不能连外部地址）' })
-  }
-  return value
-}
-
 function checkTimeout(value: unknown): number {
   const n = typeof value === 'string' ? Number(value) : value
   if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) {
@@ -76,19 +54,14 @@ function checkTimeout(value: unknown): number {
 /**
  * 解析配置键，平台段用规范 id。`resolvePlatform` 把平台 id 或别名映射成规范 id。
  */
-export function parseKey(key: string, resolvePlatform: (name: string) => string | undefined): [string] | [string, 'proxy' | 'browser' | 'bridge_url'] {
+export function parseKey(key: string, resolvePlatform: (name: string) => string | undefined): [string] | [string, 'proxy' | 'browser'] {
   if (key === 'proxy' || key === 'timeout') return [key]
-  const m = /^([^.]+)\.(proxy|browser|bridge_url)$/.exec(key)
+  const m = /^([^.]+)\.(proxy|browser)$/.exec(key)
   const id = m && resolvePlatform(m[1]!)
-  if (
-    !m ||
-    !id ||
-    (m[2] === 'browser' && id !== 'youtube' && id !== 'discord') ||
-    (m[2] === 'bridge_url' && id !== 'dewu')
-  ) {
+  if (!m || !id || (m[2] === 'browser' && id !== 'youtube' && id !== 'discord')) {
     throw new CatbusError('USAGE', `未知的配置项：${key}`, { hint: KEYS_HINT })
   }
-  return [id, m[2] as 'proxy' | 'browser' | 'bridge_url']
+  return [id, m[2] as 'proxy' | 'browser']
 }
 
 export async function loadConfig(): Promise<Table> {
@@ -119,7 +92,7 @@ export async function getConfig(path: string[]): Promise<unknown> {
 export async function setConfig(path: string[], raw: string): Promise<{ key: string; value: unknown }> {
   const key = path.join('.')
   const value =
-    key === 'timeout' ? checkTimeout(raw) : path[1] === 'browser' ? checkBrowser(raw) : path[1] === 'bridge_url' ? checkBridgeUrl(raw) : checkProxy(raw)
+    key === 'timeout' ? checkTimeout(raw) : path[1] === 'browser' ? checkBrowser(raw) : checkProxy(raw)
   const config = await loadConfig()
   if (path.length === 1) config[path[0]!] = value
   else {

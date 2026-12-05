@@ -54,12 +54,9 @@ export async function logoutDeviceStash(ctx: HandlerContext): Promise<void> {
  * JWT exp ≈ 1 年，不需要刷新流程；游客注册协议（users/getVisitorUserId）设备依赖，不做。
  *
  * 风控红线：session-live.json 里可能还有 sks/skc/skt/adi/stoken（ltoken/stoken_header）——
- * 这些是活会话绑定的一次性风控头，跨会话复用会触发 460，**丢弃不存、请求不发送**。
- * 代价（2026-12-04 定案）：身份接口（biz-aggregate/me/user-index 等）要求这组头——设备实抓的
- * 200 请求带全族 sks/skc/skt/adi/stoken，duloginToken 却为空（排除 duloginToken 因素）；它们
- * SZStone native 现算、每请求变、绑活会话，纯 Node 发不出、抓回来重放也 460。所以身份请求不在
- * catbus 侧发，改由本机签名桥在模拟器 App 内代发（app/bridge.ts，AGENTS 5.12），风控头全程只在
- * App 内。feed 等无风控接口不需要这组头（上游 15/15），仍走纯 Node 的 DewuClient。
+ * 这些是一次性风控头，**丢弃不存、请求不发送**。2026-12-05 无设备实测：身份 / 商品等
+ * identity 族接口服务端根本不校验该族（逐接口二分见 UPSTREAM「2026-12-05 第四批」），
+ * 不发即 200，也没有跨会话复用触发 460 的问题；丢弃只防误用。
  */
 
 /** 得物会话材料文件（session-live.json）→ 凭证。落盘走 finishLogin（AGENTS 5.3）。 */
