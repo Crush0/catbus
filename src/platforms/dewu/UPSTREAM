@@ -235,3 +235,9 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
    独立证据链文件(真机与 unidbg 抓取,不进版本控制):
    `/Users/ytc/Desktop/rea-work/dewu/UNIDBG.md`(M-MINT 轮 9-17)、
    `extract/mint-tuples/`(各轮协商元组与请求素材)。
+
+  getVisitorUserId 纯 Node 试探（2026-12-05 晚）：带既有设备材料（uuid+sz_sk，expb 与
+  default 两个账号）按 api.ts 现有形态 POST /api/v1/app/user_core/users/getVisitorUserId
+  → 两账号均 460「请稍后重试」（RISK_CONTROL rate_limit）。该端点对纯 Node 形态暂未打通
+  （可能绑铸造会话内部状态，或本机端点被打热未自愈）；游客 JWT 的获取维持 mint 工厂产物
+  路线，4.12 的「catbus 不自己请求」结论不变。
