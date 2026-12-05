@@ -1,0 +1,57 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "成功",
+ "data": {
+  "header": {
+   "notice": {
+    "title": "得物主张真实有帮助评价",
+    "content": "平台鼓励用户发表基于商品使用的真实体验感受。"
+   }
+  },
+  "list": [
+   {
+    "feedType": 0,
+    "feed": {
+     "userInfo": { "userId": 20000005, "userName": "测试用户戊", "icon": "https://img.dewu.com/dewu/test/user-5.jpg", "sex": 1, "isAnon": 0, "relatedBrandInfo": { "desc": "", "brandId": 0, "brandName": "", "brandLogo": "" } },
+     "content": {
+      "contentId": 700000001,
+      "contentType": 8,
+      "title": "",
+      "content": "这双鞋整体不错，日常通勤穿很舒服。",
+      "cover": { "mediaType": "img", "url": "https://img.dewu.com/dewu/test/review-1.jpg", "width": 1080, "height": 1440, "mediaId": 720000001, "realShot": true },
+      "media": { "list": [ { "mediaId": 720000001, "mediaType": "img", "url": "https://img.dewu.com/dewu/test/review-1.jpg", "width": 1080, "height": 1440 } ], "total": 1 },
+      "createAt": 1795000000,
+      "formatTime": "3天前",
+      "contentFormat": 0
+     },
+     "counter": { "lightNum": 3, "replyNum": 1, "readNum": 210, "collectNum": 0, "shareNum": 0 }
+    },
+    "highlightBlock": {}
+   },
+   {
+    "feedType": 0,
+    "feed": {
+     "userInfo": { "userId": 20000006, "userName": "测试用户己", "icon": "https://img.dewu.com/dewu/test/user-6.jpg", "sex": 0, "isAnon": 0, "relatedBrandInfo": { "desc": "", "brandId": 0, "brandName": "", "brandLogo": "" } },
+     "content": {
+      "contentId": 700000002,
+      "contentType": 8,
+      "title": "",
+      "content": "版型好看，质量不错，很喜欢。",
+      "cover": null,
+      "media": { "list": [], "total": 0 },
+      "createAt": 1794900000,
+      "formatTime": "5天前",
+      "contentFormat": 0
+     },
+     "counter": { "lightNum": 1, "replyNum": 0, "readNum": 90, "collectNum": 0, "shareNum": 0 }
+    },
+    "highlightBlock": {}
+   }
+  ],
+  "lastId": "{\"es\":\"1795000000|700000001\"}",
+  "scoreTitle": "综合评价"
+ },
+ "timestamp": 1796395004000,
+ "traceId": "0-test-folded-list"
+}

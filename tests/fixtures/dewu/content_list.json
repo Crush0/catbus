@@ -1,0 +1,64 @@
+{
+ "code": 200,
+ "msg": "成功",
+ "data": {
+  "list": [
+   {
+    "feedType": 0,
+    "lt": "personal_vector",
+    "smallSpu": null,
+    "feed": {
+     "userInfo": {
+      "userId": 10000001,
+      "userName": "测试作者甲",
+      "icon": "https://img.dewu.com/dewu/test/author-1.jpg"
+     },
+     "content": {
+      "contentId": 490000001,
+      "contentType": 1,
+      "feedTitle": "测试标题：一双平价篮球鞋的日常体验",
+      "cover": {
+       "mediaType": "img",
+       "url": "https://img.dewu.com/dewu/test/post-cover.jpg",
+       "width": 1280,
+       "height": 1704
+      },
+      "contentFormat": 1,
+      "extendVideo": null
+     }
+    },
+    "counter": { "lightNum": 54, "readNum": 7623 },
+    "interact": { "isLight": 0, "isFollow": 0, "isCollect": 0 }
+   },
+   {
+    "feedType": 0,
+    "feed": {
+     "userInfo": {
+      "userId": 10000004,
+      "userName": "测试作者丁",
+      "icon": "https://img.dewu.com/dewu/test/author-4.jpg"
+     },
+     "content": {
+      "contentId": 490000002,
+      "contentType": 1,
+      "feedTitle": "测试图文：开箱晒物",
+      "cover": {
+       "mediaType": "img",
+       "url": "https://img.dewu.com/dewu/test/post-cover-2.jpg",
+       "width": 1280,
+       "height": 1704
+      },
+      "contentFormat": 0,
+      "extendVideo": null
+     }
+    },
+    "counter": { "lightNum": 10, "readNum": 3000 },
+    "interact": {}
+   },
+   { "feedType": 45, "lt": "banner" }
+  ],
+  "lastId": 2,
+  "requestId": "req-synthetic-004",
+  "contentsNum": 2
+ }
+}

@@ -1,0 +1,60 @@
+{
+ "code": 200,
+ "msg": "成功",
+ "data": {
+  "lightUserList": [],
+  "ownerLightUserList": [],
+  "detail": {
+   "userInfo": {
+    "userId": 10000001,
+    "userName": "测试作者甲",
+    "vIcon": "",
+    "icon": "https://img.dewu.com/dewu/test/author-1.jpg",
+    "sex": 1,
+    "isAnon": 0
+   },
+   "content": {
+    "contentId": 490000001,
+    "contentType": 1,
+    "title": "测试标题：一双平价篮球鞋的日常体验",
+    "content": "测试正文：这双鞋夏天穿蛮清爽的，搭配校服、日常休闲穿也很合适！\n#测试话题 #测试标签",
+    "showStatus": 3,
+    "cover": {
+     "mediaId": 10900000001,
+     "mediaType": "img",
+     "url": "https://img.dewu.com/dewu/test/post-cover.jpg",
+     "width": 1280,
+     "height": 1704
+    },
+    "media": {
+     "list": [
+      {
+       "mediaId": 10900000002,
+       "mediaType": "video",
+       "url": "https://video-cdn-auth.dewu.com/sns-og/test-video.mp4?auth_key=1-test",
+       "enhanceUrl": "",
+       "width": 720,
+       "height": 1280,
+       "tagList": []
+      }
+     ]
+    },
+    "formatTime": "06-04",
+    "isHide": 0,
+    "auditStatus": 1,
+    "createAt": 1780569161,
+    "contentFormat": 1
+   },
+   "counter": {
+    "hotReplyNum": 0,
+    "replyNum": 15,
+    "lightNum": 54,
+    "shareNum": 6,
+    "readNum": 7623,
+    "collectNum": 40,
+    "spuLikeNum": 96
+   },
+   "interact": { "isFollow": 0, "isLight": 0, "isProfileTop": 0, "isCollect": 0 }
+  }
+ }
+}

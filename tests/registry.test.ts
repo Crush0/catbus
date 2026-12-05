@@ -29,18 +29,18 @@ describe('注册表', () => {
         if (!primary(p).guest || VOCAB[c.key]?.auth === 'required') expect([p.id, c.key, c.auth]).toEqual([p.id, c.key, 'required'])
       }
       if (primary(p).guest) expect([...primary(p).commands.values()].some((c) => c.resource !== 'auth' && c.auth === 'optional')).toBe(true)
-      expect(p.defaultEndpoint).toBe(p.id === 'discord' ? 'pc' : 'web')
-      expect(p.endpoints.app).toBe('planned')
+      expect(p.defaultEndpoint).toBe(p.id === 'discord' ? 'pc' : p.id === 'dewu' ? 'app' : 'web')
+      expect(p.endpoints[p.id === 'dewu' ? 'pc' : 'app']).toBe('planned')
       expect(p.endpoints[p.id === 'discord' ? 'web' : 'pc']).toBe('planned')
     }
   })
 
   it('web 端支持游客态的平台（AGENTS 5.2）', () => {
-    expect(PLATFORMS.filter((p) => primary(p).guest).map((p) => p.id)).toEqual(['youtube', '12306', 'maoyan'])
+    expect(PLATFORMS.filter((p) => p.defaultEndpoint === 'web' && primary(p).guest).map((p) => p.id)).toEqual(['youtube', '12306', 'maoyan'])
   })
 
   /** 已经移植完的平台：上游有的（✓ / ◐）都有实现，○ 的都没有。移植完一个平台就加进来。 */
-  const PORTED = ['bilibili', 'taobao', 'weibo', 'x', 'kuaishou', 'xianyu', 'tiktok', 'jd', 'douyin', 'xhs', '12306', 'youtube', 'jimeng', 'maoyan', 'mteam', 'discord']
+  const PORTED = ['bilibili', 'taobao', 'weibo', 'x', 'kuaishou', 'xianyu', 'tiktok', 'jd', 'douyin', 'xhs', '12306', 'youtube', 'jimeng', 'maoyan', 'mteam', 'discord', 'dewu']
 
   it('已移植的平台：✓ / ◐ 的命令都已实现，○ 的都是 planned', () => {
     for (const p of PLATFORMS.filter((x) => PORTED.includes(x.id))) {
@@ -81,6 +81,7 @@ describe('注册表', () => {
       jimeng: [],
       maoyan: [],
       mteam: ['bonus get', 'bonus history', 'exam get', 'seed list', 'seed stats'],
+      dewu: ['auth import', 'auth mint', 'post get', 'post list', 'post search', 'want list'],
       discord: [
         'account settings', 'attachment download', 'channel create', 'channel delete', 'channel get', 'channel list',
         'channel update', 'device register', 'friend accept', 'friend add', 'friend block', 'friend delete', 'friend unblock',

@@ -1,0 +1,15 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "成功",
+ "data": {
+  "head": {
+   "mode": 0,
+   "title": "",
+   "list": []
+  },
+  "list": [],
+  "lastId": null,
+  "extConfig": {}
+ }
+}

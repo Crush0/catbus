@@ -1,0 +1,20 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "成功",
+ "data": {
+  "unReadList": [],
+  "list": [
+   {
+    "userInfo": { "userId": 20000004, "userName": "测试用户丁", "icon": "https://img.dewu.com/dewu/test/user-4.jpg", "sex": 1, "vIcon": "", "group": [], "relatedBrandInfo": { "desc": "", "brandId": 0, "brandName": "", "brandLogo": "" } },
+    "isFollow": false,
+    "contentNum": 12,
+    "fansNum": 340
+   }
+  ],
+  "lastId": "9800000004",
+  "fansPortraitUrl": "https://m.dewu.com/h5-sociality/community/data-new-center?tab=3"
+ },
+ "timestamp": 1796395002000,
+ "traceId": "0-test-fans-list"
+}

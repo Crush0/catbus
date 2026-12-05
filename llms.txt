@@ -1,7 +1,7 @@
 # catbus
 
-> catbus (猫巴士, "all aboard, every platform") is a TypeScript CLI: one command syntax and one JSON output format for any platform. It currently drives the web APIs of 15 platforms — Xiaohongshu (xhs), Douyin, TikTok, Bilibili, Kuaishou, Weibo, Xianyu, Taobao, JD, X, YouTube, 12306 (China Railway), Maoyan, Jimeng and M-Team — and the goal is every platform in the world.
-> Capabilities are ported from cv-cat's open-source Python projects and rewritten in TypeScript; YouTube, 12306, Maoyan and M-Team talk to official web APIs directly. It calls each platform's own web API over HTTP (pure API, no browser automation; the only exception is YouTube Studio publishing, which uses a local headless Chromium for a BotGuard token). Only Node is required at runtime. Web endpoints of all 15 platforms are available; app / pc endpoints are planned.
+> catbus (猫巴士, "all aboard, every platform") is a TypeScript CLI: one command syntax and one JSON output format for any platform. It currently drives the app/web APIs of 17 platforms — Xiaohongshu (xhs), Douyin, TikTok, Bilibili, Kuaishou, Weibo, Xianyu, Taobao, JD, X, YouTube, 12306 (China Railway), Maoyan, Jimeng, M-Team, Discord (macOS desktop) and Dewu (app) — and the goal is every platform in the world.
+> Capabilities are ported from cv-cat's open-source Python projects and rewritten in TypeScript; YouTube, 12306, Maoyan and M-Team talk to official web APIs directly. It calls each platform's own web API over HTTP (pure API, no browser automation; the only exception is YouTube Studio publishing, which uses a local headless Chromium for a BotGuard token). Only Node is required at runtime. Web endpoints are available for all platforms except Dewu, which is app-only (the first platform whose default endpoint is `app`); other app / pc endpoints are planned.
 
 ## What catbus does
 

@@ -227,7 +227,7 @@ async function runPlatform(platform: Platform, words: string[], parsed: Parsed, 
   if (key === 'auth login') checkAutoBind(platform, endpoint, options, g)
   const identity = await resolveIdentity(platform, endpoint, command, args, g, log)
   // auth login 没有当前账号时登录到 default（AGENTS 5.3），信封里写实际登录的账号
-  out.meta.account = identity.account ?? (key === 'auth login' ? 'default' : null)
+  out.meta.account = identity.account ?? (key === 'auth login' || key === 'auth import' ? 'default' : null)
 
   const needConfirm = typeof command.confirm === 'function' ? command.confirm(options) : command.confirm === true
   // --dry-run：检查到这里为止，不确认、不读文件、不联网（AGENTS 6.1）

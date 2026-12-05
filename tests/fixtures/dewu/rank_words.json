@@ -1,0 +1,49 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "ok",
+ "data": {
+  "rankList": [
+   {
+    "tabName": "得物热榜",
+    "tabIcon": "https://img.dewu.com/dewu/test/hot-tab.png",
+    "lineColor": "#029999",
+    "priority": 0,
+    "rankTabType": "hot",
+    "rankWords": [
+     {
+      "displayQuery": "测试羽绒服 蓄热御寒",
+      "searchQuery": "测试羽绒服",
+      "url": "",
+      "iconType": 0,
+      "type": "2",
+      "label": { "color": "#01C2C3", "word": "测试标签", "labelId": 1005 },
+      "ext": { "subTitle": "测试副标题", "id": "19001", "point": 1, "topCspu": "104000001" }
+     },
+     {
+      "displayQuery": "测试板鞋",
+      "searchQuery": "测试板鞋",
+      "url": "",
+      "iconType": 0,
+      "type": "2",
+      "label": null,
+      "ext": { "subTitle": "", "id": "19002", "point": 0 }
+     }
+    ]
+   },
+   {
+    "tabName": "第二榜",
+    "rankTabType": "up",
+    "rankWords": [
+     {
+      "displayQuery": "测试潮玩盲盒",
+      "searchQuery": "测试潮玩盲盒",
+      "type": "1",
+      "label": { "word": "万人搜过" },
+      "ext": { "id": "19003", "point": 0 }
+     }
+    ]
+   }
+  ]
+ }
+}

@@ -1,0 +1,52 @@
+{
+ "code": 200,
+ "msg": "ok",
+ "data": {
+  "modelSequence": "",
+  "price": {
+   "item": {
+    "saleInventoryNo": "SN-TEST-0001",
+    "price": 19900,
+    "type": 1,
+    "maxPrice": 21900,
+    "skuId": 1320000001,
+    "floorPrice": 19900,
+    "originalPrice": 19900
+   }
+  },
+  "image": {
+   "spuImage": {
+    "images": [
+     { "propertyValueId": 1370000001, "url": "https://img.dewu.com/dewu/test/detail-1.jpg", "imgType": 0, "width": 1200, "height": 1200 },
+     { "propertyValueId": 1370000002, "url": "https://img.dewu.com/dewu/test/detail-2.jpg", "imgType": 0, "width": 1200, "height": 1200 }
+    ]
+   }
+  },
+  "soldNumDTO": { "soldNumText": "14人付款" },
+  "brandRootInfo": {
+   "title": "品牌",
+   "brandItemList": [
+    { "brandId": 1020001, "brandLogo": "https://img.dewu.com/dewu/test/brand-1.jpg", "brandName": "测试品牌A" }
+   ]
+  },
+  "detail": {
+   "spuId": 105000001,
+   "isSelf": 0,
+   "categoryId": 31,
+   "level1CategoryId": 29,
+   "brandId": 1020001,
+   "logoUrl": "https://img.dewu.com/dewu/test/detail-main.jpg",
+   "title": "测试品牌 A 实战篮球鞋 男女同款",
+   "subTitle": "",
+   "desc": "",
+   "articleNumber": "TEST-001",
+   "defaultSkuId": 1320000001,
+   "status": 1,
+   "sellDate": 1793000000,
+   "soldCountText": "14人付款"
+  },
+  "skus": [
+   { "skuId": 1320000001, "spuId": 105000001, "authPrice": 69900, "status": 1, "logoUrl": "https://img.dewu.com/dewu/test/detail-1.jpg" }
+  ]
+ }
+}

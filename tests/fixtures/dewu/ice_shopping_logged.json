@@ -1,0 +1,47 @@
+{
+ "code": 200,
+ "transid": "fixture",
+ "msg": "OK",
+ "data": {
+  "hotList": [
+   {
+    "typeId": 0,
+    "product": {
+     "acm": "1.rcmddps.product_1692217368.0.14172962-",
+     "requestId": "2cc33d51da9bdb9e",
+     "cn": "TIDE",
+     "spuId": 105968279,
+     "logoUrl": "https://cdn.poizon.com/pro-img/origin-img/xxx.jpg",
+     "title": "金大福 【羊年限定】萌羊迎福 转运珠可爱萌趣轻奢精致生肖羊十二本命年手工编织绳招",
+     "subTitle": "",
+     "price": 79900,
+     "sourceName": "index",
+     "articleNumber": "JJDFS-ZJ2800",
+     "isShowCrossTag": 0,
+     "recommendRequestId": "2cc33d51da9bdb9e",
+     "sellDate": "2026-11-15 00:00:00.000",
+     "propertyValueId": 1379678315,
+     "priceType": 1,
+     "goodsType": 100,
+     "maxSalePrice": 0,
+     "brandId": 1022196,
+     "categoryId": 1008223,
+     "level1CategoryId": 1004398
+    },
+    "extMap": {
+     "itemId": "1692217368",
+     "cspuId": "1692217368"
+    }
+   }
+  ],
+  "lastId": "2",
+  "requestId": "2cc33d51da9bdb9e",
+  "extMap": {
+   "refreshAnimator": "1",
+   "pcRefreshCount": "20"
+  },
+  "extInfo": {
+   "lastRecNum": 20
+  }
+ }
+}

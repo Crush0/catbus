@@ -7,10 +7,10 @@
 
 做**一个 CLI —— 操作各大平台接口的统一入口**。
 
-- 一个命令 `catbus`，按统一的命令规范调用 10 个平台：小红书、抖音、TikTok、B 站、快手、微博、闲鱼、淘宝、京东、X。另有直接对接官方接口的 12306 和 YouTube（见第 3 节）。
+- 一个命令 `catbus`，按统一的命令规范调用各平台：小红书、抖音、TikTok、B 站、快手、微博、闲鱼、淘宝、京东、X、得物，另有直接对接官方接口的 12306 和 YouTube（全表见第 3 节）。
 - 能力来源是作者 [cv-cat](https://github.com/cv-cat) 的 10 个开源仓库，已克隆到 `references/`，作为**只读的原始来源**。
 - 所有平台都在本仓库里**用 TypeScript 重写**，不在运行时调用上游的 Python。
-- **用户只需要安装 Node**（版本见 7.1）。不需要 Python，不需要 C/C++ 编译器，也不需要其他系统依赖。例外：YouTube Studio 写操作和 Discord WebAuthn 需要本机 Chromium（见 5.7、5.10）。
+- **用户只需要安装 Node**（版本见 7.1）。不需要 Python，不需要 C/C++ 编译器，也不需要其他系统依赖。例外：YouTube Studio 写操作和 Discord WebAuthn 需要本机 Chromium（见 5.7、5.10）；得物 `auth mint`（设备铸造）和得物身份 / 商品风控接口（`user get me`、`item search` / `item get` / `item related`、`keyword suggest` / `keyword hot` 等，经本机签名桥代发）需要 python3、frida 和运行中的 Android 模拟器（本地逆向环境，见 5.11、5.12）。
   - `npm i -g catbus-cli` 装完就能离线使用。
   - 必须支持全部目标系统（见 7.2）。
 - 以 **npm 包**分发，不发 PyPI。安装体积不是约束，优先保证开箱即用。
@@ -37,8 +37,8 @@
 
 ## 2. 范围
 
-- 目前支持第 3 节的 16 个平台。Discord `discord` 使用 macOS 桌面协议（`pc` 端），其余平台使用 `web` 端（见 4.3）。
-- `jimeng` 不调用平台接口，只保存和切换即梦官方 CLI `dreamina` 的登录态，是第 1 节「只需要 Node」「支持全部目标系统」的例外：需要另外安装 `dreamina`，只支持 macOS（见 5.6）。`youtube` 的 `item publish` / `item delete` 同样是「只需要 Node」的例外，需要本机的 Chromium（见 5.7）。
+- 目前支持第 3 节的 17 个平台。Discord `discord` 使用 macOS 桌面协议（`pc` 端），得物 `dewu` 只有 app 端（首个默认端为 `app` 的平台，`-e web` 报 `NOT_IMPLEMENTED`），其余平台使用 `web` 端（见 4.3）。
+- `jimeng` 不调用平台接口，只保存和切换即梦官方 CLI `dreamina` 的登录态，是第 1 节「只需要 Node」「支持全部目标系统」的例外：需要另外安装 `dreamina`，只支持 macOS（见 5.6）。`youtube` 的 `item publish` / `item delete` 同样是「只需要 Node」的例外，需要本机的 Chromium（见 5.7）。得物 `auth mint`（设备铸造）也是「只需要 Node」的例外：调本机铸造工厂（python3 + frida + 运行中的 Android 模拟器）生成全新设备身份，不在 catbus 包里、CI 不可用（见 5.11）；得物身份与商品风控接口（`user get me`、`item search` / `item get` 等）要求活会话风控头族（SZStone native 现算、纯 Node 发不出），由本机签名桥在模拟器 App 内代发，同样是这条例外（见 5.12）；短信登录（`auth login`）和会话材料导入（`auth import`）仍只需要 Node。
 - 矩阵里的 ○（平台有这个概念、上游没有的能力）只占位：注册为 planned，执行时返回 NOT_IMPLEMENTED，有需要时再实现。移植中发现矩阵与上游不符（上游其实没有、或只是占位）的能力，按上游实际情况标为 ○ 或 ◐，以 `docs/capabilities.md` 为准。
 - 新平台开始移植时，先把平台 id、别名、`item` 叫法等登记到第 3 节、4.2 和 4.5，再进注册表；在那之前 `catbus <平台>` 是未知平台（`USAGE`）。
 - 改规范先改本文件，再写代码。
@@ -63,6 +63,7 @@
 | maoyan | （无上游仓库，直接对接猫眼演出公开接口） | `https://yanchu.maoyan.com`、`https://m.dianping.com`（接口端点见 `src/platforms/maoyan/UPSTREAM`） |
 | mteam | （无上游仓库，直接对接 M-Team 官方 API） | `https://api.m-team.cc/api`（来源与验证范围见 `src/platforms/mteam/UPSTREAM`） |
 | discord | discord-cli（本地 Python 上游） | `discord_cli/api.py`、`fidelity.py`、`gateway.py`、`remote_auth.py`（来源和摘要见 `src/platforms/discord/UPSTREAM`） |
+| dewu | DewuApis（本地私有工程，路径见 `src/platforms/dewu/UPSTREAM`） | `apis/dewu_apis.py`、`dewu_utils/{sign,ltk,dhw,session,headers,params}.py`（纯算签名，逐公式对拍） |
 
 参考资料：
 - 每个仓库的鉴权、登录、API 方法、JS 资产、游客态生成位置，以及 Python → JS 的替换对照，见 [docs/upstream-map.md](docs/upstream-map.md)。
@@ -104,6 +105,7 @@ catbus bilibili live listen <room> --duration 10m
 catbus xhs auth login
 catbus kuaishou auth status -a work
 catbus xianyu item get <id> -e app           # app 端尚未实现：NOT_IMPLEMENTED，退出码 4
+catbus dewu feed list                        # 得物默认就是 app 端
 ```
 
 ### 4.2 平台 id 与别名
@@ -126,12 +128,13 @@ catbus xianyu item get <id> -e app           # app 端尚未实现：NOT_IMPLEME
 | `maoyan` | — |
 | `mteam` | `mt`, `m-team`, `mantou` |
 | `discord` | — |
+| `dewu` | `dw` |
 
 目录名、配置键、输出里的 `platform` 字段一律使用**规范 id**。只有平台有别名；resource 和 action 没有别名。
 
 ### 4.3 端（endpoint）
 
-- `-e/--endpoint web|app|pc` 分别表示网页、移动应用和桌面客户端。省略时用注册表里的平台默认端，通常是 `web`，Discord 默认 `pc`。
+- `-e/--endpoint web|app|pc` 分别表示网页、移动应用和桌面客户端。省略时用注册表里的平台默认端，通常是 `web`，Discord 默认 `pc`，得物默认 `app`（得物没有 web 端）。
 - Discord 的 `pc` 端在帮助中标为「macOS 桌面端」。Discord 的 `web`、`app` 与其他平台尚未实现的端标为 planned。
 
 命令无法执行时，按下面的顺序判断：
@@ -197,6 +200,7 @@ catbus xianyu item get <id> -e app           # app 端尚未实现：NOT_IMPLEME
 | maoyan | 演出项目 |
 | mteam | 种子资源（输出 Torrent，含统一 Item 字段及 PT 元数据） |
 | discord | 消息（使用 `msg` 词表） |
+| dewu | 商品（app 端；另有社区帖子，用扩展 resource `post`） |
 
 各动作的说明：
 - `item list`：当前账号自己发布的内容，带审核状态，数据来自创作者中心。
@@ -236,6 +240,17 @@ catbus xianyu item get <id> -e app           # app 端尚未实现：NOT_IMPLEME
 
 | 平台 | 命令 | 说明 | 输出 |
 |---|---|---|---|
+| dewu | `auth mint [uuid]`；`auth login --phone <手机号> [--code <验证码>]`；`auth import <session-live.json>` | 短信验证码登录（sendCaptcha → 输码 → unionLogin，签名纯算已闭合）：JWT 在 unionLogin 响应头 X-Auth-Token、duloginToken 在响应体 data.loginInfo.loginToken（兼容旧 data.loginToken），落盘前去掉 `Bearer ` 前缀；只有 `sms` 一种方式，非 TTY 分两步（5.3），中间态带设备 uuid，两步用同一设备。`auth mint` = 调本机铸造工厂（模拟器+frida 伪造 per-app android_id → 服务端按上送 uuid 注册 → sz_sk 加密下发）拿全新游客身份，`--script <铸造脚本路径>` 或环境变量 CATBUS_DEWU_MINT 指定脚本（都没有时报 `USAGE`），uuid 为 16hex、缺省自动生成、同 uuid 重铸确定、格式不对报 `USAGE`——本地 RE 环境依赖（python3/frida/模拟器，见 5.11），CI 不可用。短信登录的**前置：账号要有设备签名材料（uuid + sz_sk，先 auth import 或 auth mint）——服务端校验二者绑定（2026-11-30 线上实验：随机 uuid + 真实 sz_sk 也 401 签名认证失败，注册过的 uuid + sz_sk 稳定过签名层），裸游客过不了签名层**；设备材料沿用当前凭证（已有签名材料时 uuid 不变，没有时以 JWT 里的 uuid 为准）；发码触发滑块（485）时 client.send 自动走人工兜底（在得物 App 完成后原请求重发）。**传输层指纹（2026-12-01 实测定案）**：得物 WAF 按（连接层指纹 + 设备身份）放行——wreq-js 默认 chrome 指纹首见即 460 快拒，客户端固定 `okhttp_4.12` 指纹 + `os: android`（真 App 同款网络栈）后重新生成的请求直接 200；460 时 client.send 自动原样重发（退避 1.6s/8s/20s/40s 跨 ~70s，覆盖瞬时 460 的自愈窗口；2026-12-03 unionLogin 活体实证），仍 460 = 该身份在端点被打热，静置半小时级自愈（只封单端点，其它接口正常），连发间隔 ≥1.2 秒是累积计数红线；短信登录输入环节的中间态总是保存，进程被打断后用 `--code <验证码>` 补完，不必重新登录（滑块兜底等待期间缓冲的回车会让 readline 立即返回空串，smsLogin 对空输入重问）。`auth import` 导入设备一次导出的完整会话材料：JWT、sz_sk（92 串）、uuid、ltk 会话材料（a16）、dhw 每会话材料（ks/blk128/tbl16）——auth login 拿不到 ltk/dhw 材料，需要时用它叠加：与账号现有凭证的 uuid 相同时合并，文件没给的材料保留原值，文件里没有有效的登录 JWT（没有、游客或已过期）时保留现有登录；uuid 不同、又会丢掉现有登录时报 `USAGE`，不覆盖；文件里的风控头（sks/skc/skt/adi/stoken）会被丢弃：活会话绑定，跨会话复用触发 460 | Account |
+| dewu | `user get [<user>]` | 用户资料：`me`（或自己的 userId）走桥代发 user-index（身份接口，5.12）；**其他用户**走 sns-user-biz `profile-visit`（`?userId=<id>&source=1`，纯 Node 实测 200，无风控，不需要桥）——`<user>` 是 userId 或用户主页链接；输出 User：粉丝 / 关注 / 帖子数在 `total`，IP 属地不输出 | User |
+| dewu | `item get <item>` / `item search <kw>` / `item categories [<关键词>]` | 商品详情与搜索（detailV5 / entry/search/list，服务端强校验超出纯算签名——纯 Node 必 460，走本机签名桥代发，5.12）。搜索筛选贴合 App：`--sort general\|price_asc\|price_desc`（综合 / 价格升降；销量、新品等其余 sortType 语义未实测，未暴露）、`--brand <id\|名称>`（名称按筛选面板解析，查不到报 `USAGE` 并提示 item categories）、`--size <码>`（如 42、36.5）、`--price-min` / `--price-max`（元）、`--service <代码>`（如 has_price 仅看有货）、`--category <frontCategoryId>`（分类频道，取值来自 item categories 输出的 frontCategoryId 组，实测 2026-12-04 filterData.frontCategoryId 直接过筛选）；筛选以 `filterData`（面板 key → "值1,值2"）发出。翻页 cursor 存 `{page,lastId}`（请求 page 从 0 起、响应 page 从 1 起；实测 `--limit` 第二页正常续翻）。`item categories` 是搜索筛选面板（entry/search/screen，同样走桥）：`Category[]`，`id` 是筛选取值、`parent_id` 是面板 key（brandId / property / service / price / frontCategoryId）；**面板随关键词变化**，带 `<关键词>` 查该词的面板，空时只有价格区间；cpv 组（季节 / 主色等属性筛选）取值是平台内部属性 id，不复用为命令取值，不输出 | Item / Item[] / Category[] |
+| dewu | `item related <item>` | 相似商品 / 同款推荐（POST index/ice/similar/similar-spu-list `{spuId}`，服务端强校验同商品族——纯 Node 必 460，走桥代发 5.12；2026-12-04 桥代发实测 200）。商品详情页底部「相似商品推荐」；响应没有翻页游标，一次取全 | Item[] |
+| dewu | `user following [<user>]` / `user followers [<user>]` | 关注 / 粉丝列表（sns-user-biz `follow-list` / `fans-list`，GET `?userId=&limit=&lastId=`，纯 Node 直发，实测无风控不需要桥）。`<user>` 是 userId 或用户主页链接，省略时为当前账号（未登录报 `AUTH_REQUIRED`）；游标是服务端下发的 `lastId`（字符串） | User[] |
+| dewu | `keyword suggest <前缀>` / `keyword hot` | 搜索发现词（lexicon 家族在 api/v1/app 下，走桥代发 5.12）。联想：POST `lexicon/v2/suggestion`，body `{title, contentGuideType:"0", suggestSource, searchSource, ext:{}}`（字段照 App 反编译）；热搜：GET `lexicon/v1/rank_words`，`data.rankList[]` 是榜、拍平成词列表（`searchQuery` 为 text）。得物不提供热度数值，`heat` 为 null | Keyword[] |
+| dewu | `post get <post>` / `post search <kw>` / `post list [<user>]` | 社区帖子（晒物 / 鉴别 / 评测，trend-detail / sns-rec content-list / sns-rec uhomepage-contents，纯 Node 直发，实测无风控，不需要桥）。`<post>` 是帖子 id（contentId）或帖子链接（`https://www.dewu.com/trend/<id>`）；输出 Item（`kind` 按媒体判 video / image / text，正文里的平台表情码保持原文）。`post search` 的 `--type video\|image` 过滤内容形式（接口 itemType 1 / 3）；**实测翻页需要 App 会话态**（服务端 lastId 传回报参数不合法），只有第一页。`post list` 是用户主页的动态（`?userId=&limit=&lastId=`，GET），`<user>` 省略时为当前账号；游标是响应里的 `data.lastId`（数字） | Item / Item[] / Item[] |
+| dewu | `comment list <帖子\|商品> [--product]`、`comment list`（省略参数） | 帖子评论与商品评价（都纯 Node 直发）。参数是帖子 id 或帖子链接 → 帖子评论（sns-itr content-reply-list）；每条带楼中楼预览（原始 `child.replyList`，归一化后 `stats.replies` 是楼中楼数），楼中楼单独翻页未接；下一页游标是服务端下发的 `lastId`，实测多数帖子为空（一页取全）。参数是商品 id（spuId）或商品链接 → 商品评价（sns-rec `dp/content/folded-list`，App 商品详情「评价」页签；2026-12-04 实测 200 无风控），纯 ID 默认按帖子处理、加 `--product` 按商品处理（AGENTS 4.8），游标 `data.lastId`（形如 `{"es":"..."}` 的 JSON 字符串，原样传回）。**省略参数 = 我的评论**（GET sns-rec `uhomepage/replies?userId=&lastId=&limit=&type=0`，App 用户主页「评论」页签的接口；2026-12-05 实测纯 Node 报「游客请登录」，与 user-index 同类，走桥代发 5.12）；游标 `data.lastId`。条目形状没有非空样本（测试账号无评论），归一化按 sns 回复 / 帖子 feed 两形状防御解析，拿到真实样本后再收紧 | Comment[] |
+| dewu | `user likes [<user>]` / `user collects [<user>]` | 用户主页的「赞过 / 收藏」页签（GET sns-rec `uhomepage/contents?userId=&tab=1\|2&limit=&lastId=`，纯 Node 直发，2026-12-05 实测 200 无风控；tab=0 动态即 `post list`）。`<user>` 是 userId 或用户主页链接，省略时为当前账号（未登录报 `AUTH_REQUIRED`）；游标 `data.lastId`。收藏的是帖子；商品收藏见 `want list` | Item[] |
+| dewu | `want list` | 想要的商品（POST /api/v1/app `favorite/ice/merge/app/favorite/list`，api/v1/app 族纯 Node 实测 460，走桥代发 5.12；body `{}` 实测 200）。App「我想要的」页：`data.response[]` 一次取全、无翻页游标；条目带 `favoriteProperties{name,logoUrl,properties}`、`showPrice`（分）、`favoriteTime`（秒），价格换算成元 | Item[] |
+| dewu | `history list` | 浏览足迹·商品（POST sns-footmarks `trace/spu-list`，body `{lastId}`）。虽挂 sns 前缀，实测纯 Node（与 App 同 JWT/SK/头族对齐）报「游客请登录」——登录私有数据绑活会话身份，走桥代发 5.12。App「我的足迹」商品页签：`data.list[]` 按天分组 `{day, list[]}` 摊平输出，`data.head.list[]` 是「经常浏览」汇总（同条目形状，排最前）；条目带 `spuId/title/price(分)/logoUrl/soldNum/time(毫秒)/isDel/isOff`，`isOff=1` 时 `status` 为 `off_shelf`。游标 `data.lastId`（rowKey，2026-12-05 实测第二页 0 条、lastId null 即结束）；内容 / 活动页签的接口（api/v1/app footmarks query-page-content）样本为空、未接 | Item[] |
 | discord | `auth login` | 默认 `qrcode`（手机端确认），支持 `password` 和 `token`。账密登录可用 `--mfa-method totp\|sms` 与 `--code` 提交已有验证码；人工验证码在浏览器完成，`--mfa-method webauthn` 通过浏览器调用通行密钥或安全密钥 | Account |
 | discord | `user get [<user>]` / `account settings` / `device register` | 查询当前用户（默认 `me`）或指定用户、账号设置、按上游算法保存账号设备 ID 至 core 凭证 | User / `{settings}` / `{id client_uuid}` |
 | discord | `guild list` / `guild get <guild>` / `guild leave <guild>` | 列服务器、查详情、退出服务器（确认） | `{id name icon}[]` / `{id name icon}` / `{id}` |
@@ -536,7 +551,8 @@ catbus xianyu item get <id> -e app           # app 端尚未实现：NOT_IMPLEME
 - TikTok 的 story 和收藏夹移动；
 - xhs 的蒲公英（达人）和千帆（分销达人）：只对开通了的品牌 / 机构账号有用，普通账号访问会被拒，被拒后几分钟内主站的评论等接口还会要求人机验证；
 - 12306（`12306`）的登录、下单、候补提交、退票改签：购票由用户本人在 12306 APP 完成，catbus 仅提供免登录的只读查询能力；
-- 猫眼演出（`maoyan`）的下单、抢票、预约：catbus 只提供只读查询。
+- 猫眼演出（`maoyan`）的下单、抢票、预约：catbus 只提供只读查询；
+- 得物（`dewu`）的冷启动配置 / 资源 / 上报接口（`client_conf`、`client_init`、`biz_init`、`app_router_info`、`offline_resource_get`、`resource_list`、`dnps_rule_match` 弹窗规则、`privacy_policy_notice` 合规公告、`ipv4`、`search_ab_result` 实验配置等）：App 内部接口，不是用户能力。游客注册的 HTTP 接口（`getVisitorUserId`）catbus 自己不请求（它要求先有服务端注册过的设备身份，不是裸 Node 能生成的）——取而代之，全新游客设备身份由 `auth mint` 调本机铸造工厂生成（python3 + frida + 模拟器，本地逆向环境，见 4.7、5.11），登录态再用 `auth login`（短信验证码）或 `auth import`（导入会话材料）。滑块验证（485）不做自动化复刻（控件在 App WebView 内、提交走 native 加密桥，拆解见 `src/platforms/dewu/dewu-slider-protocol.md`）；人工兜底已内置于 `DewuClient.send`（485 且交互终端时自动起本地页**并弹系统浏览器**，页面加载原版滑块控件 davstatic.dewu.com/nyuntu.js + pixJS shim 采集提交信封；挑战获取/提交两个 native 端点未闭合，放行以在得物 App（与导入会话材料同一设备）完成滑块为准，完成后确认原请求重发，非交互报 RISK_CONTROL），`app/slider-manual.ts` 的 `withSliderRetry` 供不经 DewuClient 的调用方复用（勿嵌套）。
 
 如果某条命令内部需要其中的能力（例如心跳），由实现内部调用。
 
@@ -642,6 +658,7 @@ catbus <p> auth login [-a <name>] [--method qrcode|sms|password|cookie|oauth|api
 | `oauth` | — | 浏览器授权（OAuth 设备码）：授权链接打到 stderr，用户在已登录该平台的浏览器里打开并同意，然后等待授权完成。目前只有 `jimeng`，由 `dreamina` 完成授权（见 5.6） |
 | `apikey` | `--api-key-file`、`--api-key-stdin`（mteam 私有选项） | 从本地文件或 stdin 读取官方访问令牌，TTY 可隐藏输入；先在线校验，再由 core 保存到账号凭证。令牌只发到官方 API，不传给重定向目标 |
 | `token` | `--token-file <文件>` 或 `--token-stdin`（Discord） | 导入已有 Authorization 凭证，调用 `/users/@me` 校验后由 core 保存。只从文件或 stdin 读取，TTY 隐藏输入 |
+| `import` | 位置参数为材料文件（得物） | 导入上游之外导出的登录态文件（得物 `auth import <session-live.json>`，见 4.7）；没有在线登录流程，`auth login` 不注册此方式 |
 
 - **验证码**：上游能自动过的就自动过，需要人工时按平台流程打开验证页，无法继续时报 `RISK_CONTROL`（`detail.kind = captcha`），退出码 5。
 - **登录中的人机验证**：平台在登录流程中途强制的短信验证码验证（例如 xhs 扫码确认后的 HTTP 471，`verifyType` 120 验证页链 / 213 主站登录强制链）由实现自动完成，手机号与验证码沿用 `--phone` / `--code` 或终端输入（非交互可从 stdin 逐行读，包括验证码发往的指定手机号）。验证通过后用同一组未完成的登录参数继续；验证失败与放弃按 `RISK_CONTROL` 报错。站点只接受账号绑定手机时，`hint` 写明。
@@ -699,12 +716,16 @@ browser = "/path/to/chromium"     # 发布与删除用的本地 Chromium（见 5
 
 [discord]
 browser = "/path/to/chromium"     # WebAuthn 用的本地 Chromium（见 5.10）
+
+[dewu]
+bridge_url = "http://127.0.0.1:8765"   # 本机签名桥地址，身份接口代发用（见 5.12），只允许回环
 ```
 
 - 代理的优先级：`--proxy` > `<platform>.proxy` > `proxy`。
 - 不读取 `HTTP(S)_PROXY` 环境变量，代理只能显式配置。
 - `catbus config set xhs.proxy <url>`，用点号表示平台段。
 - `youtube.browser` 与 `discord.browser` 只接受已存在的绝对路径（`checkBrowser`），不接受代理地址。
+- `dewu.bridge_url` 只接受 http 的回环地址（`checkBridgeUrl`：127.0.0.1 / localhost / ::1），缺省 `http://127.0.0.1:8765`；也可用环境变量 `CATBUS_DEWU_BRIDGE` 覆盖（优先级 `CATBUS_DEWU_BRIDGE` > `dewu.bridge_url` > 缺省）。桥会代发带登录态的身份请求，只能连本机、绝不外发。
 
 ### 5.6 代管外部 CLI 的登录态
 
@@ -772,6 +793,26 @@ Google 会定期轮换登录会话的时效性 cookie（`SIDCC`、`__Secure-1PSI
 - 账密登录或添加好友遇到 hCaptcha 时，在 `127.0.0.1` 提供一次性页面，用户在系统浏览器操作官方组件。交互式 stderr 自动开启此流程，非交互式调用可显式加 `--captcha`。页面回调绑定源与 CSRF，完成后只在原请求的 `X-Captcha-*` 头里提交当次结果。每次请求最多接受上游既有的两次人工提交。取消、超时或验证未通过返回 `RISK_CONTROL`。
 - Discord 提供 WebAuthn challenge 后，`--mfa-method webauthn` 或仅允许该方式的 MFA 会打开临时 Chromium 窗口。使用经过正常 TLS 验证的 `https://discord.com/robots.txt` 纯文本页和隔离执行上下文。用户点击验证后，浏览器调用系统通行密钥或硬件安全密钥。Chromium 用 DevTools pipe 和临时 profile，接收的只有公开 challenge 参数。
 - CLI 检查 challenge、origin、RP ID 和凭证范围后，将断言 JSON 作为字符串 `code` 提交至 `/auth/mfa/webauthn`。浏览器配置使用 `discord.browser` 或 `CATBUS_DISCORD_BROWSER`，也可发现本机 Chrome、Chromium 和 Playwright Chromium。其他登录方式继续只依赖 Node。
+
+### 5.11 得物设备铸造（`auth mint`）
+
+`dewu` 的 `auth mint` 生成全新的设备身份（uuid / sz_sk / 游客 JWT），是短信登录（`auth login`）的前置材料之一（另一条是 `auth import` 导入设备一次导出的会话材料）。它是第 1、2 节「只需要 Node」的例外，也是「游客注册设备依赖」的落地方式（见 4.12）：
+
+- **铸造工厂**：一个本机逆向脚本，catbus 不打包、不随 npm 发布。它在运行中的 Android 模拟器里用 frida 伪造 per-app `android_id`，让服务端按上送的 uuid 注册设备、通过加密通道下发 sz_sk，再把身份写成一份会话材料 JSON。依赖 python3、frida 和装了得物 App、起了 frida-server 的模拟器——CI 不可用。
+- **脚本路径**：`--script <脚本路径>`，缺省读环境变量 `CATBUS_DEWU_MINT`；两者都没有时报 `USAGE`（不写死任何本机路径）。可选位置参数 `uuid` 是 16 位小写十六进制，同一 uuid 重铸是确定性的；格式不对时报 `USAGE`，不静默换随机值；不给时自动生成。
+- **落盘**：铸造产物经和 `auth import` 同一条路径（设备材料 + 游客 JWT）落凭证；之后 `auth login` 用这份设备材料过服务端签名层。
+- **测试**：离线测试只覆盖参数校验（缺脚本 / 脚本不存在 / uuid 格式）与产物到会话材料的转换；真正的铸造依赖本地逆向环境，不在 `npm test` 和 CI 里。
+
+### 5.12 得物身份与风控接口的本机签名桥
+
+得物的身份接口（`biz-aggregate/me/user-index`，落在 `user get me`）和商品搜索 / 详情（`entry/search/list`、`entry/search/screen`、`product/detailV5`，落在 `item search` / `item categories` / `item get`）、相似商品（`similar/similar-spu-list`，落在 `item related`）、搜索发现词（`search/lexicon/v2/suggestion`、`v1/rank_words`，落在 `keyword suggest` / `keyword hot`）、个人中心私有数据（`favorite/ice/merge/app/favorite/list`，落在 `want list`；sns-footmarks `trace/spu-list`，落在 `history list`；sns-rec `uhomepage/replies`，落在 `comment list` 省略参数）要求一族活会话风控头 `sks/skc/skt/adi/stoken`：由 App 内 SZStone native 现算、**每请求变、绑活会话**（2026-12-04 定案，真机抓包：实抓的 user-index 200 请求带全族五个头，`duloginToken` 反而为空）。它们纯 Node 复刻不了，抓回来交给 catbus 自己发 HTTPS 也必 460（换了 TLS / 时间戳，头与那次 in-app 请求绑定）；商品搜索 / 详情纯 Node 发请求也是 460（2026-12-04 实测，会话材料齐全同样被拦）。`api/v1/app` 路径族（lexicon、similar）与商品族同源强校验，一律走桥。个人中心的三个接口（2026-12-05 实测）同身份族：`uhomepage/replies` 与 `trace/spu-list` 挂在 sns 前缀下，但纯 Node（把 JWT、SK、shumeiid、cookieToken、duloginToken、ipvx 全部对齐到 App 实抓值，再补风控头族的陈旧值）仍报「游客请登录 / 请先登录」——身份层校验活会话绑定，不是签名层问题，与 user-index 同类。所以这些请求不在 catbus 侧发，改由**本机签名桥**在模拟器 App 内代发。它和 `auth mint` 同类，是第 1、2 节「只需要 Node」的例外，CI 不可用。无风控的接口（`feed list`、帖子 `post get` / `post search` / `post list`、帖子评论 `comment list`、商品评价 `comment list --product`（sns-rec folded-list）、关注 / 粉丝 `user following` / `user followers`、其他用户 `user get <id>`、赞过 / 收藏的帖子 `user likes` / `user collects`（uhomepage/contents tab=1/2））仍走纯 Node 的 `DewuClient`，不碰桥。
+
+- **签名桥**：一个常驻本机的 HTTP 服务（本机逆向工作区的 `sign-bridge/bridge.py`，catbus 不打包、不随 npm 发布），通过 frida RPC 让模拟器里的得物 App 真实发出请求并把 `{status, headers, body}` 交回。风控头全程只存在于 App 内，**不落 catbus、不替换、不存储**。依赖 python3、frida 和装了得物 App、起了 frida-server 的模拟器。
+- **POST body 由 App 包装类构建**（2026-12-04 定案，勿改）：得物 tag 539 VM 只对 App 自己的 JSON body 包装类 `ad.g` 注入 newSign（GET 走 query 注入不受影响），原生 `RequestBody.create` 的 POST body 服务端报 401「签名认证失败!」。桥内部用 `ad.g.$new(String)` 构建 POST body，builder 会预填 `loginToken/platform/timestamp/v`——所以 catbus 交给桥的 body 只带业务字段（如 `{"spuId":105118456}`），不要自己塞 newSign / timestamp。
+- **桥代发用 App 自身的登录态**：桥返回的是模拟器里 App 当前登录账号的数据；catbus 的 `-a <账号>` 仍用于 `auth: required` 门槛与 `me` 的本地校验（按凭证里 JWT 的 userId），但实际身份由 App 决定，所以要让模拟器 App 登录到目标账号。
+- **桥地址**：`CATBUS_DEWU_BRIDGE` > 配置 `dewu.bridge_url` > 缺省 `http://127.0.0.1:8765`。只接受 http 的回环地址（`checkBridgeUrl`，见 5.5），非回环报 `USAGE`——桥会代发带登录态的请求，绝不连外部地址。
+- **失败语义**：桥连不上（没起 / 没配）报 `USAGE`，`hint` 指明先起桥（本机逆向依赖缺失，和 `auth mint` 缺脚本同类）；桥代发后按业务码判定——身份被端点打热的 460 报 `RISK_CONTROL`（`detail.kind=rate_limit`，静置自愈），485 滑块（在模拟器 App 里完成）报 `RISK_CONTROL`，401 报 `AUTH_*`，其余 `UPSTREAM`。
+- **测试**：离线测试 stub 全局 `fetch` 覆盖桥代发的归一化、业务码（200/460/USAGE 连不上）、桥地址解析与回环校验、`auth: required` 门槛、`me` 本地校验与商品命令的走桥 / 纯 Node 选择逻辑；真正的代发依赖本地逆向环境，不在 `npm test` 和 CI 里。
 
 ## 6. 输出
 

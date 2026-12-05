@@ -334,12 +334,20 @@ export async function smsLogin<S extends Record<string, unknown>>(
   }
   const target = phone ?? (await prompt('手机号：'))
   const state = await flow.send(target)
+  // 交互路径也保存中间态:输入环节被打断(进程退出/终端关闭)时,已发出的短信码还能用 --code 补完
+  await smsState.save(ctx, state)
   if (!interactive()) {
-    await smsState.save(ctx, state)
     ctx.log.info(`验证码已发送到 ${target}。收到后执行：${cmd} --code <验证码>`)
     return { sent: true, phone: target }
   }
-  const input = await prompt('验证码：')
-  return flow.verify(state, input.trim())
+  // 空输入重问:慢步骤(如滑块兜底)等待期间终端里缓冲的回车会被 readline 启动时立刻消费,
+  // 表现为"没等输入就报验证码格式错误"——问到非空为止,平台自己的格式校验仍然有效
+  for (;;) {
+    const input = (await prompt('验证码：')).trim()
+    if (input === '') continue
+    const result = await flow.verify(state, input)
+    if (!('sent' in result && result.sent)) await smsState.clear(ctx)
+    return result
+  }
 }
 

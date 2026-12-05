@@ -1,0 +1,26 @@
+{
+ "code": 200,
+ "msg": "成功",
+ "data": {
+  "userInfo": {
+   "userId": 10000001,
+   "userName": "测试作者甲",
+   "icon": "https://img.dewu.com/dewu/test/author-1.jpg",
+   "sex": 1,
+   "idiograph": "买鞋要买自己喜欢的，保持一份初心！",
+   "banned": 0,
+   "vip": 0,
+   "joinDays": 400
+  },
+  "total": {
+   "followNum": 165,
+   "fansNum": 15091,
+   "trendsNum": 0,
+   "collectNum": 20,
+   "lightNum": 1200
+  },
+  "isFollow": 0,
+  "isFollowMe": 0,
+  "location": { "ipLocation": "测试地" }
+ }
+}

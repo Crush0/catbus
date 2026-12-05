@@ -1,0 +1,61 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "成功",
+ "data": {
+  "list": [
+   {
+    "feedType": 0,
+    "feed": {
+     "userInfo": {
+      "userId": 20000003,
+      "userName": "测试作者丙",
+      "icon": "https://img.dewu.com/dewu/test/author-3.jpg",
+      "isAnon": 0,
+      "relatedBrandInfo": {
+       "desc": "",
+       "brandId": 0,
+       "brandName": "",
+       "brandLogo": ""
+      }
+     },
+     "content": {
+      "contentId": 620000001,
+      "contentType": 0,
+      "title": "测试收藏：鉴别师的一篇长文",
+      "feedTitle": "测试收藏：鉴别师的一篇长文",
+      "content": "讲讲中底发泡工艺的鉴别要点。",
+      "cover": {
+       "mediaType": "img",
+       "url": "https://img.dewu.com/dewu/test/collect-cover.jpg",
+       "width": 1280,
+       "height": 960
+      },
+      "media": {
+       "list": [],
+       "total": 0
+      },
+      "createAt": 1793000000
+     },
+     "counter": {
+      "readNum": 800,
+      "lightNum": 40,
+      "replyNum": 2,
+      "collectNum": 12,
+      "shareNum": 0
+     }
+    }
+   }
+  ],
+  "collectTotalInfo": {
+   "allTotal": 1,
+   "postsTotal": 1,
+   "videoTotal": 0,
+   "dpTotal": 0
+  },
+  "lastId": "",
+  "seenNum": 0,
+  "tips": "",
+  "trendBoard": []
+ }
+}

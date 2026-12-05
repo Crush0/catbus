@@ -1,0 +1,41 @@
+{
+ "code": 200,
+ "msg": "success",
+ "data": {
+  "spuInfo": {
+   "spuId": 105000001,
+   "title": "测试品牌 A 实战篮球鞋 男女同款",
+   "price": 19900,
+   "logoUrl": "https://img.dewu.com/dewu/test/search-1.jpg",
+   "soldCountText": "",
+   "routeUrl": "https://m.poizon.com/router/product/ProductDetailPage?spuId=105000001&propertyValueId=null&sourceName=null"
+  },
+  "subtitle": "相似商品推荐",
+  "list": [
+   {
+    "spuId": 105000010,
+    "title": "测试品牌 A 实战篮球鞋 皮面防水休闲款",
+    "price": 12900,
+    "logoUrl": "https://img.dewu.com/dewu/test/similar-1.jpg",
+    "soldCountText": "1人付款",
+    "propertyValueId": 1370000001,
+    "routeUrl": "https://m.poizon.com/router/product/ProductDetailPage?spuId=105000010&propertyValueId=1370000001&sourceName=null",
+    "newOptimalPrice": 12900,
+    "commonTracingData": {}
+   },
+   {
+    "spuId": 105000011,
+    "title": "测试品牌 A 全能训练篮球鞋",
+    "price": 21900,
+    "logoUrl": "https://img.dewu.com/dewu/test/similar-2.jpg",
+    "soldCountText": "",
+    "propertyValueId": 1370000002,
+    "routeUrl": "https://m.poizon.com/router/product/ProductDetailPage?spuId=105000011&propertyValueId=1370000002&sourceName=null",
+    "newOptimalPrice": 19900,
+    "commonTracingData": {}
+   }
+  ]
+ },
+ "timestamp": 1796395003000,
+ "traceId": "0-test-similar-spu-list"
+}

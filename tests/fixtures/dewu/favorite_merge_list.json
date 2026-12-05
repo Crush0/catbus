@@ -1,0 +1,74 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "success",
+ "data": {
+  "mergeTabList": [
+   {
+    "tabCode": "reduce",
+    "tabName": "降价",
+    "tabCount": 0
+   }
+  ],
+  "limitCount": 10,
+  "response": [
+   {
+    "id": 1020710175405,
+    "skuId": 1336294565,
+    "spuId": 107715935,
+    "brandId": 1004529,
+    "brandName": "测试品牌",
+    "redirectUrl": "https://m.dewu.com/router/product/ProductDetail?spuId=107715935&skuId=1336294565&sourceName=mergePay",
+    "propertiesJson": "{\"品名\":\"测试规格甲\"}",
+    "price": 39900,
+    "minPrice": 39900,
+    "showPrice": 39900,
+    "tradeType": 12,
+    "isShow": 1,
+    "isDel": 0,
+    "favoriteProperties": {
+     "name": "测试商品：体育卡整盒装 拜仁主题",
+     "logoUrl": "https://img.dewu.com/dewu/test/want-logo.png",
+     "properties": "测试规格甲",
+     "categoryId": 1002105,
+     "level1CategoryId": 80,
+     "level2CategoryId": 1002103,
+     "goodsType": 4
+    },
+    "inventoryInfo": {
+     "saleInventoryNo": "SN1011126569463PS27",
+     "bidType": 14,
+     "tradeChannelType": 12,
+     "agingText": "",
+     "skuId": 1336294565,
+     "spuId": 107715935,
+     "bizMarkTags": [],
+     "multiSeller": false
+    },
+    "promotions": [],
+    "arrivalReminder": false,
+    "propertyValueId": 1388705810,
+    "rowKey": "707556589200-9223370240418220902-1020710175405",
+    "extMap": {
+     "collectTime": "1796436554",
+     "brandName": "测试品牌",
+     "rowKey": "707556589200-9223370240418220902-1020710175405"
+    },
+    "favoriteTime": 1796436554,
+    "recentFavorite": true,
+    "topType": 0
+   }
+  ],
+  "extend": {
+   "totalCount": 1,
+   "upperLeftStr": "我想要的"
+  },
+  "countAggregation": [
+   {
+    "id": "",
+    "name": "全部",
+    "sortValue": -1
+   }
+  ]
+ }
+}

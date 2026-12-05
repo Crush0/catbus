@@ -1,0 +1,112 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "成功",
+ "data": {
+  "list": [
+   {
+    "feedType": 0,
+    "feed": {
+     "userInfo": {
+      "userId": 20000001,
+      "userName": "测试作者甲",
+      "icon": "https://img.dewu.com/dewu/test/author-1.jpg",
+      "sex": 1,
+      "vIcon": "",
+      "idiograph": "",
+      "isAnon": 0,
+      "relatedBrandInfo": { "desc": "", "brandId": 0, "brandName": "", "brandLogo": "" },
+      "isAI": false
+     },
+     "content": {
+      "contentId": 600000001,
+      "contentType": 1,
+      "title": "测试帖子标题：一双平价篮球鞋的日常体验",
+      "feedTitle": "测试帖子标题：一双平价篮球鞋的日常体验",
+      "content": "兄弟们，今天开箱一双平价篮球鞋，上脚感受不错。\n#测试话题 #测试标签",
+      "cover": {
+       "mediaType": "img",
+       "url": "https://img.dewu.com/dewu/test/post-cover.jpg",
+       "width": 1280,
+       "height": 1704
+      },
+      "media": {
+       "list": [
+        { "mediaId": 710000001, "mediaType": "video", "url": "https://img.dewu.com/dewu/test/post-video.mp4", "width": 1080, "height": 1440 }
+       ],
+       "total": 1
+      },
+      "createAt": 1791000000,
+      "formatTime": "1天前",
+      "contentFormat": 1,
+      "showStatus": 0,
+      "isSupportShare": 1
+     },
+     "counter": {
+      "lightNum": 54,
+      "replyNum": 15,
+      "hotReplyNum": 0,
+      "readNum": 7623,
+      "collectNum": 40,
+      "shareNum": 6
+     },
+     "interact": {},
+     "sec": {}
+    },
+    "boostData": {}
+   },
+   {
+    "feedType": 0,
+    "feed": {
+     "userInfo": {
+      "userId": 20000001,
+      "userName": "测试作者甲",
+      "icon": "https://img.dewu.com/dewu/test/author-1.jpg",
+      "sex": 1,
+      "vIcon": "",
+      "isAnon": 0,
+      "relatedBrandInfo": { "desc": "", "brandId": 0, "brandName": "", "brandLogo": "" }
+     },
+     "content": {
+      "contentId": 600000002,
+      "contentType": 0,
+      "title": "测试图文帖：通勤穿搭",
+      "feedTitle": "测试图文帖：通勤穿搭",
+      "content": "今日份通勤穿搭记录。",
+      "cover": {
+       "mediaType": "img",
+       "url": "https://img.dewu.com/dewu/test/post-img-1.jpg",
+       "width": 1080,
+       "height": 1440
+      },
+      "media": {
+       "list": [
+        { "mediaId": 710000002, "mediaType": "img", "url": "https://img.dewu.com/dewu/test/post-img-1.jpg", "width": 1080, "height": 1440 },
+        { "mediaId": 710000003, "mediaType": "img", "url": "https://img.dewu.com/dewu/test/post-img-2.jpg", "width": 1080, "height": 1440 }
+       ],
+       "total": 2
+      },
+      "createAt": 1790900000,
+      "formatTime": "2天前",
+      "contentFormat": 0,
+      "showStatus": 0
+     },
+     "counter": {
+      "lightNum": 12,
+      "replyNum": 2,
+      "readNum": 900,
+      "collectNum": 3,
+      "shareNum": 1
+     }
+    }
+   }
+  ],
+  "trendsTotalInfo": { "allTotal": 5, "postsTotal": 3, "videoTotal": 2, "liveTotal": 0, "identTotal": 0, "dressTotal": 0, "dpTotal": 0 },
+  "lastId": 600000001,
+  "seenNum": 0,
+  "tips": "",
+  "trendBoard": {}
+ },
+ "timestamp": 1796395000000,
+ "traceId": "0-test-uhomepage-contents"
+}

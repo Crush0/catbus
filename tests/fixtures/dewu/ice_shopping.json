@@ -1,0 +1,32 @@
+{
+ "code": 200,
+ "msg": "成功",
+ "data": {
+  "lastId": "5732410",
+  "list": [
+   {
+    "goodsId": "100255",
+    "title": "Nike Dunk Low Retro White Black Panda 熊猫 板鞋",
+    "image": "https://img.dewu.com/dewu/test/cover-1.jpg",
+    "salePrice": 35900,
+    "likeCount": 12000,
+    "commentCount": "4321"
+   },
+   {
+    "goodsId": "100256",
+    "title": "adidas Samba OG 黑白 德训鞋",
+    "images": [
+     "https://img.dewu.com/dewu/test/cover-2.jpg",
+     "https://img.dewu.com/dewu/test/cover-2b.jpg"
+    ],
+    "price": 42900
+   },
+   {
+    "id": "100257",
+    "title": "New Balance 530 Silver 复古跑鞋",
+    "logoUrl": "//img.dewu.com/dewu/test/cover-3.jpg",
+    "minSalePrice": 26950
+   }
+  ]
+ }
+}

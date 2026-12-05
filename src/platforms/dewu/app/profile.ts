@@ -1,0 +1,357 @@
+import { readFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { join } from 'node:path'
+import { CatbusError } from '../../../core/errors.js'
+import { jsonLoads } from '../../../core/py.js'
+import * as rand from '../../../core/rand.js'
+import { cacheDir } from '../../../core/paths.js'
+import { isoNow, readTextIfExists, writeFileAtomic } from '../../../core/fsutil.js'
+import { finishLogin, freshCredential, smsLogin, type SmsIntermediate } from '../../../core/login.js'
+import type { HandlerContext } from '../../../core/registry.js'
+import type { Account, AuthStatus } from '../../../core/schemas.js'
+import { bareToken, DewuClient } from './client.js'
+import { sendCaptcha, unionLogin } from './api.js'
+
+/**
+ * 本机设备材料库:设备身份（uuid/sz_sk/会话材料/shumeiid）是机器层面的，不随账号登出消失。
+ * auth import / auth mint / auth logout（core 删除凭证前）写入 cache/dewu/；auth login 预检
+ * 在账号缺材料时回填 —— 登出后直接重登，不用再 import。多设备场景存最后一份（现网用法一台
+ * 模拟器一个身份）。
+ */
+const DEVICE_STORE_FILE = () => join(cacheDir('dewu'), 'app-device.json')
+
+export async function stashDevice(device: Record<string, unknown>): Promise<void> {
+  if (!device.uuid || !device.sk) return
+  await writeFileAtomic(DEVICE_STORE_FILE(), JSON.stringify({ saved_at: isoNow(), device }, null, 2) + '\n')
+}
+
+async function loadDeviceStash(): Promise<Record<string, unknown> | null> {
+  const text = await readTextIfExists(DEVICE_STORE_FILE())
+  if (!text) return null
+  try {
+    const parsed = JSON.parse(text) as { device?: Record<string, unknown> }
+    return parsed.device?.uuid && parsed.device?.sk ? parsed.device : null
+  } catch {
+    return null
+  }
+}
+
+/** core `auth logout` 删除凭证前的 dewu 钩子：设备材料入本机库（JWT 无状态，无需服务端登出）。 */
+export async function logoutDeviceStash(ctx: HandlerContext): Promise<void> {
+  try {
+    await stashDevice((ctx.credential.device ?? {}) as Record<string, unknown>)
+  } catch {
+    // 登出不因材料保存失败而失败
+  }
+}
+
+/**
+ * 得物的登录态有两个来源：短信验证码（authLogin，只有 token）和设备一次导出的会话材料（session-live.json）：
+ * JWT（X-Auth-Token）/ sz_sk（92 串）/ uuid / ltk 会话材料（a16）/ dhw 每会话材料（ks/blk128/tbl16）。
+ * 上游：DewuApis/dewu_utils/session.py（材料清单与级别，见其 docstring）。
+ *
+ * JWT exp ≈ 1 年，不需要刷新流程；游客注册协议（users/getVisitorUserId）设备依赖，不做。
+ *
+ * 风控红线：session-live.json 里可能还有 sks/skc/skt/adi/stoken（ltoken/stoken_header）——
+ * 这些是活会话绑定的一次性风控头，跨会话复用会触发 460，**丢弃不存、请求不发送**。
+ * 代价（2026-12-04 定案）：身份接口（biz-aggregate/me/user-index 等）要求这组头——设备实抓的
+ * 200 请求带全族 sks/skc/skt/adi/stoken，duloginToken 却为空（排除 duloginToken 因素）；它们
+ * SZStone native 现算、每请求变、绑活会话，纯 Node 发不出、抓回来重放也 460。所以身份请求不在
+ * catbus 侧发，改由本机签名桥在模拟器 App 内代发（app/bridge.ts，AGENTS 5.12），风控头全程只在
+ * App 内。feed 等无风控接口不需要这组头（上游 15/15），仍走纯 Node 的 DewuClient。
+ */
+
+/** 得物会话材料文件（session-live.json）→ 凭证。落盘走 finishLogin（AGENTS 5.3）。 */
+export async function authImport(ctx: HandlerContext): Promise<Account> {
+  const file = String(ctx.args.file ?? '')
+  const text = await readFile(file, 'utf8').catch(() => {
+    throw new CatbusError('USAGE', `读取文件失败：${file}`, { hint: 'catbus dewu auth import <session-live.json>' })
+  })
+  let data: Record<string, unknown>
+  try {
+    data = JSON.parse(text)
+  } catch {
+    throw new CatbusError('USAGE', `${file} 不是 JSON`, { hint: '得物的会话材料文件是设备一次导出的 session-live.json' })
+  }
+  return importIdentity(ctx, data, file)
+}
+
+/**
+ * 会话材料 → 凭证（auth import 与 auth mint 共用）。
+ * 同一设备：合并，文件没给的材料保留原值；JWT 没有/游客/过期时不覆盖现有登录。
+ */
+async function importIdentity(ctx: HandlerContext, data: Record<string, unknown>, source: string): Promise<Account> {
+  const uuid = typeof data.uuid === 'string' ? data.uuid : ''
+  if (!/^[0-9a-f]{16}$/.test(uuid)) {
+    throw new CatbusError('USAGE', `${source} 里没有 uuid（16hex 设备 id），不是得物的会话材料`, { hint: null })
+  }
+  const dropped = ['sks', 'skc', 'skt', 'adi', 'stoken', 'ltoken_header', 'stoken_header'].filter((k) => data[k])
+  if (dropped.length) {
+    ctx.log.warn(`忽略风控头材料（${dropped.join('、')}）：活会话绑定，跨会话复用会触发 460，得物适配器不发送这些头`)
+  }
+  // 同一设备：合并，文件没给的材料保留原值
+  const old = ctx.credential.device
+  const same = old.uuid === uuid
+  const kept = (k: string) => (same ? old[k] : undefined)
+  const fileToken = bareToken(data.auth_token)
+  const oldTokens = ctx.credential.scopes.main?.tokens ?? {}
+  const oldToken = bareToken(oldTokens.auth_token)
+  if (!same && loginValid(oldToken) && !loginValid(fileToken)) {
+    throw new CatbusError('USAGE', '材料与当前账号的设备 uuid 不同，文件里也没有有效的登录 JWT：导入会丢掉现有登录', {
+      hint: '导入到另一个账号：catbus dewu auth import -a <账号> <session-live.json>，再用 catbus dewu auth login -a <账号> --phone <手机号> 登录',
+    })
+  }
+  // 文件里的 JWT 没有、是游客的或已过期时，不覆盖现有登录
+  const keepToken = same && oldToken !== '' && (!fileToken || (loginValid(oldToken) && !loginValid(fileToken)))
+  const credential = freshCredential(ctx, keepToken ? ctx.credential.method : 'import')
+  // dhw 材料是同一次会话的一组，整组取自一处
+  const dhwSource = data.ks_hex || !same ? data : old
+  credential.device = {
+    uuid,
+    model: data.model || kept('model'),
+    sk: data.sk || kept('sk') || '',
+    a16: data.a16 || kept('a16') || '',
+    ltk_uuid: data.ltk_uuid || kept('ltk_uuid') || '',
+    ks_hex: dhwSource.ks_hex ?? '',
+    blk128_hex: dhwSource.blk128_hex ?? '',
+    tbl16_hex: dhwSource.tbl16_hex ?? '',
+    q_hex: typeof dhwSource.q_hex === 'string' && dhwSource.q_hex ? dhwSource.q_hex : 'dfe1f4b0fb942c37',
+    ins_after: Array.isArray(dhwSource.ins_after) ? dhwSource.ins_after : undefined,
+    p1: dhwSource.p1 ?? 0,
+    p2: dhwSource.p2 ?? 0,
+    ipvx: data.ipvx || kept('ipvx') || '',
+    shumeiid: data.shumeiid || kept('shumeiid') || '',
+  }
+  const tokens = credential.scopes.main!.tokens
+  if (keepToken) {
+    Object.assign(tokens, oldTokens, { auth_token: oldToken })
+  } else {
+    if (fileToken) tokens.auth_token = fileToken
+    if (typeof data.duloginToken === 'string') tokens.duloginToken = data.duloginToken
+  }
+  const payload = tokens.auth_token ? jwtPayload(String(tokens.auth_token)) : null
+  if (payload && payload.exp && payload.exp * 1000 < Date.now()) {
+    ctx.log.warn(`JWT 已过期（exp ${payload.exp}），导入的材料只有签名材料可用`)
+  }
+  // 设备材料是机器层面的:顺手入本机设备库,登出后的重登就不用再 import
+  await stashDevice(credential.device)
+  return finishLogin(ctx, credential, jwtUser(payload, uuid))
+}
+
+/** 铸造产物 identity → session-live 形态（importIdentity 的输入）。 */
+export function mintedToSession(minted: Record<string, unknown>): Record<string, unknown> {
+  const jwt = typeof minted.jwt === 'string' ? minted.jwt.replace(/^Bearer /, '') : ''
+  const uuid = typeof minted.spoofed_uuid === 'string' && minted.spoofed_uuid ? minted.spoofed_uuid : minted.iaid
+  return {
+    uuid,
+    // 铸造跑在模拟器的 device_faker 模板上，模型与该模板一致（N64=md5(model+ts) 用到）
+    model: typeof minted.model === 'string' && minted.model ? minted.model : 'M610BD',
+    sk: minted.sk ?? '',
+    auth_token: jwt,
+    duloginToken: '',
+    // 会话级材料：完整铸造时同一次 mint 采自活会话，缺失时对应头跳过
+    a16: typeof minted.a16 === 'string' ? minted.a16 : '',
+    ltk_uuid: typeof minted.ltk_uuid === 'string' ? minted.ltk_uuid : '',
+    ks_hex: minted.ks_hex ?? '',
+    blk128_hex: minted.blk128_hex ?? '',
+    tbl16_hex: minted.tbl16_hex ?? '',
+    q_hex: typeof minted.q_hex === 'string' && minted.q_hex ? minted.q_hex : undefined,
+    ins_after: Array.isArray(minted.ins_after) ? (minted.ins_after as number[]) : undefined,
+    p1: typeof minted.p1 === 'number' ? minted.p1 : 0,
+    p2: typeof minted.p2 === 'number' ? minted.p2 : 0,
+    shumeiid: typeof minted.shumeiid === 'string' ? minted.shumeiid : '',
+  }
+}
+
+/**
+ * 铸造设备（短信登录的前置材料）：调本机铸造工厂（模拟器 + frida 伪造 per-app android_id →
+ * 服务端按上送 uuid 注册 → sz_sk 加密通道下发）拿全新身份（uuid/sz_sk/游客 JWT），再走
+ * importIdentity 落凭证。依赖：python3 + frida、运行中的 Android 模拟器（已装得物 App、
+ * 起了 frida-server）和铸造脚本——不在 catbus 包里，是 AGENTS 第 1、2 节登记的例外，CI 不可用。
+ */
+export async function authMint(ctx: HandlerContext): Promise<Account> {
+  // 参数校验先于其它检查（AGENTS 6.1）：uuid 格式不对时报错，不静默换随机值
+  const uuidArg = typeof ctx.args.uuid === 'string' ? ctx.args.uuid : ''
+  if (uuidArg && !/^[0-9a-f]{16}$/.test(uuidArg)) {
+    throw new CatbusError('USAGE', `设备 uuid 格式不对：${uuidArg}`, {
+      hint: 'uuid 是 16 位小写十六进制（如 0123456789abcdef）；不给时自动生成',
+    })
+  }
+  const script = typeof ctx.options.script === 'string' && ctx.options.script ? ctx.options.script : process.env.CATBUS_DEWU_MINT || ''
+  if (!script) {
+    throw new CatbusError('USAGE', '没有指定铸造脚本', {
+      hint: 'catbus dewu auth mint --script <铸造脚本路径>，或设置环境变量 CATBUS_DEWU_MINT；需要 python3、frida 和运行中的模拟器',
+    })
+  }
+  if (!existsSync(script)) {
+    throw new CatbusError('USAGE', `铸造脚本不存在：${script}`, {
+      hint: '检查 --script 或环境变量 CATBUS_DEWU_MINT 的路径',
+    })
+  }
+  const uuid = uuidArg || rand.hex(8)
+  const prefix = `catbus-${rand.hex(4)}`
+  let stdout: string
+  try {
+    stdout = await new Promise<string>((resolve, reject) => {
+      execFile('python3', [script, uuid, prefix], { timeout: 300_000, maxBuffer: 16 * 1024 * 1024 }, (err, so, se) => {
+        if (err) reject(new Error(`${err.message}${se ? `｜stderr: ${String(se).slice(-400)}` : ''}`))
+        else resolve(String(so))
+      })
+    })
+  } catch (e) {
+    throw new CatbusError('UPSTREAM', `铸造失败：${(e as Error).message.slice(0, 300)}`, {
+      hint: '铸造需要运行中的模拟器和 frida-server；先手动跑 python3 <脚本> <uuid> <前缀> 看报错',
+    })
+  }
+  const saved = /"\[saved\]"?\s*(\S+\.json)/.exec(stdout)?.[1] ?? /\[saved\]\s*(\S+\.json)/.exec(stdout)?.[1] ?? ''
+  if (!saved) throw new CatbusError('UPSTREAM', '铸造脚本没有输出产物路径', { detail: { stdout: stdout.slice(-400) } })
+  const raw = JSON.parse(await readFile(saved, 'utf8')) as { identity?: Record<string, unknown> }
+  const data = mintedToSession(raw.identity ?? {})
+  if (!data.sk || !data.auth_token) {
+    throw new CatbusError('UPSTREAM', '铸造产物缺 sz_sk 或 JWT（模拟器冷启动可能没完成注册）', {
+      hint: '重试一次；反复失败时直接跑铸造脚本看事件流（events 字段）',
+      detail: { saved },
+    })
+  }
+  ctx.log.info(`铸造完成：uuid=${String(data.uuid)}，userId=${String((raw.identity?.jwt_payload as { userId?: unknown })?.userId ?? '?')}`)
+  return importIdentity(ctx, data, script)
+}
+
+/** JWT 对应的用户；没有 userId 时用设备 uuid。 */
+function jwtUser(payload: ReturnType<typeof jwtPayload>, uuid: unknown) {  return {
+    id: payload?.userId != null ? String(payload.userId) : String(uuid ?? ''),
+    name: typeof payload?.userName === 'string' && payload.userName ? payload.userName : null,
+    url: null,
+    avatar: null,
+  }
+}
+
+/** 是登录用户（不是游客）的、没过期的 JWT。 */
+function loginValid(token: string): boolean {
+  const payload = token ? jwtPayload(token) : null
+  return payload != null && !payload.isGuest && (payload.exp == null || payload.exp * 1000 >= Date.now())
+}
+
+/** JWT 的 payload 段（base64url JSON）；解不开时为 null。 */
+export function jwtPayload(token: string): { exp?: number; userId?: number | string; iss?: string; isGuest?: boolean; uuid?: string; userName?: string } | null {
+  const part = token.split('.')[1]
+  if (!part) return null
+  try {
+    return jsonLoads(Buffer.from(part, 'base64url').toString('utf8'))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * 短信验证码登录（unionLogin，签名已闭合；上游 DewuApis/apis/dewu_apis.py 的 send_captcha + union_login）：
+ * 发码（485 滑块由 DewuClient.send 的自动兜底接管）→ 输码 → 提交 → 登录态从响应取：
+ * JWT 在响应头 X-Auth-Token，duloginToken 在 data.loginToken。设备材料整份沿用当前凭证；
+ * 非 TTY 分两步，游客的 uuid 不落 guest.json，所以随中间态保存，保证两步用同一设备。
+ * 前置：当前凭证要有设备签名材料（uuid + sz_sk，auth import 导入）——服务端校验二者绑定，
+ * 裸游客（随机 uuid、无 sz_sk）过不了签名层（401 签名认证失败，见下方前置校验注释）。
+ * ltk/dhw 会话材料（a16/ks/…）登录拿不到；缺失时对应头自动跳过。
+ */
+export async function authLogin(ctx: HandlerContext): Promise<Account | SmsIntermediate> {
+  // 在副本上登录：失败时不改动当前凭证
+  const credential = freshCredential(ctx, 'sms')
+  credential.device = structuredClone(ctx.credential.device)
+  credential.scopes = structuredClone(ctx.credential.scopes)
+  const device = credential.device
+  const hasMaterial = Boolean(device.a16 || device.ks_hex)
+  // 签名层前置校验（2026-11-30 线上实验定案）：服务端要求「注册过的 uuid + 与之绑定的
+  // sz_sk」对——随机 uuid + 真实 sz_sk 也 401「签名认证失败」（uuid↔sk 绑定，5/5 稳定复现），
+  // 而注册过的 uuid + sz_sk 稳定过签名层（→485 风控层）。这对材料只能从设备一次导出（auth import）。
+  if (!device.uuid || !device.sk) {
+    // 登出清掉了账号凭证:从本机设备库回填(设备身份不随登出消失)
+    const stashed = await loadDeviceStash()
+    if (stashed) {
+      for (const [k, v] of Object.entries(stashed)) {
+        if (device[k] === undefined || device[k] === '' || device[k] == null) device[k] = v
+      }
+      if (device.uuid && device.sk) ctx.log.info(`账号没有设备材料,已从本机设备库回填（uuid ${device.uuid}）`)
+    }
+  }
+  if (!device.uuid || !device.sk) {
+    throw new CatbusError('USAGE', '短信登录需要设备签名材料（uuid + sz_sk，服务端校验二者绑定）', {
+      hint: '先 catbus dewu auth import <session-live.json>（设备一次导出，含 uuid/sz_sk），或 catbus dewu auth mint 铸造全新身份',
+    })
+  }
+  return smsLogin<{ phone: string; uuid: string }>(ctx, {
+    send: async (input) => {
+      const phone = input.trim()
+      if (!/^1\d{10}$/.test(phone)) {
+        throw new CatbusError('USAGE', `手机号格式不对：${phone}`, { hint: 'catbus dewu auth login --phone <手机号>（11 位大陆手机号）' })
+      }
+      const client = new DewuClient({ ...ctx, credential })
+      await sendCaptcha(client, { mobile: phone })
+      return { phone, uuid: client.session.uuid }
+    },
+    verify: async (state, input) => {
+      const code = input.trim()
+      if (!/^\d{4,8}$/.test(code)) {
+        throw new CatbusError('USAGE', `验证码格式不对：${code}`, { hint: '输入短信里的数字验证码后重试' })
+      }
+      if (hasMaterial && device.uuid !== state.uuid) {
+        throw new CatbusError('USAGE', '发码之后账号的设备材料换过了，验证码不能在另一个设备上使用', { hint: '重新执行 catbus dewu auth login --phone <手机号>' })
+      }
+      device.uuid = state.uuid
+      const client = new DewuClient({ ...ctx, credential })
+      const resp = await unionLogin(client, code, '', state.phone)
+      const jwt = bareToken(client.lastRes?.headers.get('x-auth-token'))
+      const payload = jwt ? jwtPayload(jwt) : null
+      if (!payload || payload.isGuest) {
+        throw new CatbusError('UPSTREAM', `验证码登录没有返回登录 JWT（code=${resp?.code ?? '?'}，msg=${resp?.msg ?? resp?.message ?? '?'}）`, {
+          hint: '检查验证码是否正确；反复失败时改走 auth import',
+          detail: { code: resp?.code ?? null },
+        })
+      }
+      if (payload.uuid && payload.uuid !== device.uuid) {
+        // 签名材料与 uuid 绑定，有材料时不能只换 uuid
+        if (hasMaterial) ctx.log.warn('JWT 里的设备 uuid 与签名材料的不同，保留签名材料的 uuid')
+        else device.uuid = payload.uuid
+      }
+      const tokens = credential.scopes.main!.tokens
+      tokens.auth_token = jwt
+      tokens.duloginToken = unionLoginToken(resp)
+      return finishLogin(ctx, credential, jwtUser(payload, device.uuid))
+    },
+  })
+}
+
+/**
+ * unionLogin 响应里的 duloginToken：响应体是 App 的 SocialModel（du_login/api/LoginApi.codeLogin），
+ * 令牌在 data.loginInfo.loginToken；旧形态的 data.loginToken 作兜底。取不到时为 ''。
+ */
+export function unionLoginToken(resp: any): string {
+  const data = resp?.data
+  const v = data?.loginInfo?.loginToken ?? data?.loginToken
+  return typeof v === 'string' ? v : ''
+}
+
+/**
+ * 登录态状态。得物没有「当前用户」接口（上游 18 个方法里没有 me 类），
+ * 这里只检查本地有没有 JWT、是否过期，不发在线请求（注册表 note 写明）。
+ */
+export function authStatus(ctx: HandlerContext): AuthStatus {
+  const tokens = ctx.credential.scopes.main?.tokens ?? {}
+  const token = typeof tokens.auth_token === 'string' ? tokens.auth_token : ''
+  if (!token) return { logged_in: false, user: null, method: null, expires_at: null }
+  const payload = jwtPayload(token)
+  const exp = payload?.exp != null ? payload.exp * 1000 : null
+  const expired = exp != null && exp < Date.now()
+  return {
+    logged_in: !expired,
+    user: expired
+      ? null
+      : {
+          id: payload?.userId != null ? String(payload.userId) : String(ctx.credential.device.uuid ?? ''),
+          name: typeof payload?.userName === 'string' && payload.userName ? payload.userName : null,
+          url: null,
+          avatar: null,
+        },
+    method: ctx.credential.method,
+    expires_at: exp != null ? isoNow(new Date(exp)) : null,
+  }
+}

@@ -1,0 +1,175 @@
+[
+ {
+  "map": {
+   "typeId": "1",
+   "riskTypeId": "2",
+   "mobile": "951c95602f417c2d017e07fc10d0f9061bfd7105da2c888018a460eaf5d6e769_1",
+   "cipherParam": "mobile",
+   "countryCode": "86",
+   "loginToken": "",
+   "extra": "value"
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "b196a114937291243197926250003f82"
+ },
+ {
+  "map": {
+   "typeId": "2",
+   "riskTypeId": "2",
+   "mobile": "8605b771eaa590bfca56ad9548c5dfc3418c9ea89998e9ad40144eae588d4bdd_1",
+   "cipherParam": "mobile",
+   "countryCode": "86"
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "936ab617a9b190f5e87d01eef7c38559"
+ },
+ {
+  "map": {
+   "typeId": "7",
+   "riskTypeId": "2",
+   "mobile": "c505790e70ffd4e0c1be7387607c5e47cc16c8f4e21021383c3c4aaa10fdacb6_1",
+   "cipherParam": "mobile",
+   "countryCode": "86"
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "fb660a127d0e154c499e72faa591607a"
+ },
+ {
+  "map": {
+   "typeId": "6",
+   "riskTypeId": "3",
+   "mobile": "7f607ff42227d70933b5e0f3e7c8e40712b596ba931fe97ea8c90cab1cd30cf3_1",
+   "cipherParam": "mobile",
+   "countryCode": "86",
+   "loginToken": ""
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "032de595efb99a4eb8c7867e5dd3b590"
+ },
+ {
+  "map": {
+   "typeId": "6",
+   "riskTypeId": "3",
+   "mobile": "857ba954f8f4b5e903460de065bd580de45e80c6ab87f93487c5001e8196a68a_1",
+   "cipherParam": "mobile",
+   "countryCode": "86"
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "b8be05ab7b516fa42c1cd11dd5d9ba62"
+ },
+ {
+  "map": {
+   "typeId": "3",
+   "riskTypeId": "2",
+   "mobile": "b8fc1f3b5c2844f73985764ea1996c87dc700da1b06c7ab603ca4139d1032089_1",
+   "cipherParam": "mobile",
+   "countryCode": "86",
+   "extra": "value"
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "c7abf7e71f1371920a655017ff652318"
+ },
+ {
+  "map": {
+   "typeId": "3",
+   "riskTypeId": "2",
+   "mobile": "3ea665d5a95f514703dfc868ded27398bd65aebce27932b126ed67f782d54014_1",
+   "cipherParam": "mobile",
+   "countryCode": "86",
+   "loginToken": ""
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "8eae27a54fa915bac950e0b77e419d9a"
+ },
+ {
+  "map": {
+   "typeId": "8",
+   "riskTypeId": "2",
+   "mobile": "1386e1b2e58846831ce2db809dfb27645b7a905ceba5cf4b8e3caefc2b85758e_1",
+   "cipherParam": "mobile",
+   "countryCode": "86"
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "bc55d2d1d92e2303e3199677bc560ec2"
+ },
+ {
+  "map": {
+   "typeId": "6",
+   "riskTypeId": "3",
+   "mobile": "91c5885592eba167a569564c65c9908416851b646130dedcdc215577499cfeab_1",
+   "cipherParam": "mobile",
+   "countryCode": "86"
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "1169ec4463e217aefd894763d60fa276"
+ },
+ {
+  "map": {
+   "typeId": "3",
+   "riskTypeId": "1",
+   "mobile": "ac2c02245d1e6e61b0738b62027c10f38dee768d98f85b048b05151658ac61d2_1",
+   "cipherParam": "mobile",
+   "countryCode": "86",
+   "loginToken": ""
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "9ff59721d64546fff1f39778538f54ac"
+ },
+ {
+  "map": {
+   "typeId": "6",
+   "riskTypeId": "1",
+   "mobile": "7ac7baa1db27fc7843ed9af2e91e9d258048db6d83c2c503cb28b229aad3dc04_1",
+   "cipherParam": "mobile",
+   "countryCode": "86",
+   "extra": "value"
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "690a8053b650203971b64963cde1e492"
+ },
+ {
+  "map": {
+   "typeId": "5",
+   "riskTypeId": "3",
+   "mobile": "e1c08ed12a364f9bfedd4a7edc321dcaaef9e3bb6f3d57a91383156b39dbd78e_1",
+   "cipherParam": "mobile",
+   "countryCode": "86"
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "af8db9b54ba9a9d712894ad1eab6af72"
+ },
+ {
+  "map": {
+   "typeId": "4",
+   "riskTypeId": "2",
+   "mobile": "02824ff72ebc5b96a8b2ee1224fabb99d6a5e8d49d4bc0c156e8bed2a0294d8f_1",
+   "cipherParam": "mobile",
+   "countryCode": "86",
+   "loginToken": ""
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "af44f2bcf0a42cc4fb1eb3b31a64f166"
+ },
+ {
+  "map": {
+   "typeId": "6",
+   "riskTypeId": "2",
+   "mobile": "5bb5155cd5d8980205bea3ce36a4413ff1365a1667b4e8bb628a6827adc35d2e_1",
+   "cipherParam": "mobile",
+   "countryCode": "86"
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "862b0db0425bd58e3320679089f5c7c4"
+ },
+ {
+  "map": {
+   "typeId": "8",
+   "riskTypeId": "1",
+   "mobile": "f47e813a6d3569ebb85df49b4884775eed1a9ec302011936fed2c9af2964e93e_1",
+   "cipherParam": "mobile",
+   "countryCode": "86"
+  },
+  "uuid": "f13a7c2e9b04d5a8",
+  "sign": "be766c3a85851a68cf7abc0583fb8726"
+ }
+]

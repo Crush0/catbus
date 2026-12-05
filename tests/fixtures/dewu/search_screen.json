@@ -1,0 +1,61 @@
+{
+ "code": 200,
+ "msg": "ok",
+ "data": {
+  "requestId": "req-synthetic-003",
+  "page": 1,
+  "total": 6630,
+  "totalText": "6630件商品",
+  "screenViews": [
+   {
+    "key": "price",
+    "title": "价格区间(元)",
+    "sum": 0,
+    "entries": [
+     { "name": "低价之选", "lowest": 0, "highest": 410, "score": 0 },
+     { "name": "经济划算", "lowest": 411, "highest": 2990, "score": 0 }
+    ],
+    "sort": 0,
+    "unfold": true
+   },
+   {
+    "key": "service",
+    "title": "服务模块",
+    "entries": [
+     { "name": "仅看有货", "value": "has_price", "count": 2986, "score": 0 },
+     { "name": "七天无理由", "value": "free_return_d7", "count": 2982, "score": 0 }
+    ]
+   },
+   {
+    "key": "property",
+    "title": "商品尺码",
+    "entries": [
+     { "name": "36", "value": "36", "count": 1095, "score": 0 },
+     { "name": "42", "value": "42", "count": 900, "score": 0 }
+    ]
+   },
+   {
+    "key": "brandId",
+    "title": "热门品牌",
+    "entries": [
+     { "name": "测试品牌A", "value": "1020001", "count": 957, "score": 0 },
+     { "name": "测试品牌B", "value": "1020002", "count": 578, "score": 0 }
+    ]
+   },
+   {
+    "key": "frontCategoryId",
+    "title": "商品分类",
+    "entries": [
+     { "name": "鞋类", "value": "A01", "count": 2986, "score": 0 }
+    ]
+   },
+   {
+    "key": "cpv",
+    "title": "主色",
+    "entries": [
+     { "name": "黑色", "value": "4390000000,4390000001", "count": 870, "score": 0 }
+    ]
+   }
+  ]
+ }
+}

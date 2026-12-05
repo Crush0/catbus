@@ -1,0 +1,22 @@
+{
+ "code": 200,
+ "msg": "ok",
+ "data": {
+  "requestId": "req-synthetic-002",
+  "page": 2,
+  "lastId": "40",
+  "total": 6630,
+  "productList": [
+   {
+    "dataType": 0,
+    "productId": 105000003,
+    "spuId": 105000003,
+    "logoUrl": "https://img.dewu.com/dewu/test/search-3.jpg",
+    "title": "测试品牌 C 复古篮球鞋",
+    "price": 39900,
+    "brandId": 1020003,
+    "brandName": "测试品牌C"
+   }
+  ]
+ }
+}

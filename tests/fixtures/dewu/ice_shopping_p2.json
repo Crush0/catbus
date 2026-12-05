@@ -1,0 +1,15 @@
+{
+ "code": 200,
+ "msg": "成功",
+ "data": {
+  "lastId": null,
+  "list": [
+   {
+    "goodsId": "100258",
+    "title": "Converse Chuck 70 High Black 高帮",
+    "image": "https://img.dewu.com/dewu/test/cover-4.jpg",
+    "salePrice": 199
+   }
+  ]
+ }
+}

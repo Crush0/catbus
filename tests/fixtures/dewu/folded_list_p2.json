@@ -1,0 +1,30 @@
+{
+ "code": 200,
+ "status": 200,
+ "msg": "成功",
+ "data": {
+  "header": null,
+  "list": [
+   {
+    "feedType": 0,
+    "feed": {
+     "userInfo": { "userId": 20000007, "userName": "测试用户庚", "icon": "https://img.dewu.com/dewu/test/user-7.jpg", "isAnon": 0, "relatedBrandInfo": { "desc": "", "brandId": 0, "brandName": "", "brandLogo": "" } },
+     "content": {
+      "contentId": 700000003,
+      "contentType": 8,
+      "title": "",
+      "content": "第二页的评价：穿着打球很稳。",
+      "cover": null,
+      "media": { "list": [], "total": 0 },
+      "createAt": 1794800000,
+      "formatTime": "一周前",
+      "contentFormat": 0
+     },
+     "counter": { "lightNum": 0, "replyNum": 0, "readNum": 40, "collectNum": 0, "shareNum": 0 }
+    }
+   }
+  ],
+  "lastId": null,
+  "scoreTitle": "综合评价"
+ }
+}

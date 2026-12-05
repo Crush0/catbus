@@ -1,0 +1,98 @@
+{
+ "transform": [
+  {
+   "cat40": "2q6hYdi6WZJ0ndAURsOC7XglR0nt2gtcDWLX7z42",
+   "trn40": "BzvWPS7bymTDB8LLUzjmfDPn7bxLhkQVm4qdfYSs"
+  },
+  {
+   "cat40": "viJ3stUesAQ214ouJxxud4W2HkyhAaIewFUr1CpM",
+   "trn40": "ft4sr06rVHZPfYq6pnrnaG9C8S5pnUaVXvUrZWdV"
+  },
+  {
+   "cat40": "rUCyj7btrjaeJmYSM8Z7wQzrnszbrWx6mKmEJnfH",
+   "trn40": "5o9M3p3jXRkoXMdLoXoy2VWO7ylCaiMJWnleVnLR"
+  },
+  {
+   "cat40": "fFNmkTYnPfhY466vkesItAqkBnAKUsrFsIQWP3NH",
+   "trn40": "CV85gkuMkFeMS8ybAgQgN5DpHvCtAGzCljGNt7kF"
+  },
+  {
+   "cat40": "cq66dlJ2ZJoauQF16VkSeRpzp7VsUhRfTqFhLcC5",
+   "trn40": "61pdsbw6dY7QWuzs3u5e08OTTNwufOLCKtMre82C"
+  },
+  {
+   "cat40": "kHzaHaLB3SrZEFdRjcVUMyAOUPHGOCWBAV77FDBn",
+   "trn40": "9MbyTMFKazD1dxQ17jJbpvAoe0cUBvXaxl1Ra0rK"
+  },
+  {
+   "cat40": "sHGXXMdfaAuetG9wYYfFuSx4l2QHOY2detsspMXs",
+   "trn40": "w47lWu2zl868kDNLqmPXtOzB9b5DL596IgV9cfzS"
+  },
+  {
+   "cat40": "dPl8ESf2M9VLHMYelpGFo6w2FN176f8rYuIzxTV8",
+   "trn40": "LDIPiJ1xz80LFyxK53xr3oIjJnuPBhE1hOrzVNsD"
+  },
+  {
+   "cat40": "jwFKoRF6tusylIMqQPXeQ6vHB3BjtNbfAcUDQR5x",
+   "trn40": "E72blIOC2NCPm3spO7CwGsvGuxG7WLpJGlT2EUfJ"
+  },
+  {
+   "cat40": "cUZnS8jU0ajCbzcrgxtORx9ZIixbzyqFAdruHKTv",
+   "trn40": "y3aqJfOB1mWoPE7P78ZsBNkN594LTN3G6xSKSvwC"
+  },
+  {
+   "cat40": "CpWN1FyqPLd5KfVprTXnf5KrzcElMJnq7wTnnsoy",
+   "trn40": "OgSq3GNhaKnESxTH8HXSDgjqNQxQJhbUY8Qbanr2"
+  },
+  {
+   "cat40": "TPlDmNULYRQLKmkESVxC2ozPiroOkvzyZzolRhZW",
+   "trn40": "jno7gVxYZrSn3fRq8jKmkIbgH7ObAugQTAfs6t8j"
+  },
+  {
+   "cat40": "VkGUkWhHIyyDm4KZsQayrssEHlixljVV8Uofgflv",
+   "trn40": "nSxi2NpvnsxeTm4J2oWu3vlvqWRyW48GQevzflFl"
+  },
+  {
+   "cat40": "tkv59TehFQohVY36opwAPphPwKJJrdWXiV609kXs",
+   "trn40": "9HKqhhbgY15SrIZfJUDepPjUF77PLu0fi4PWNIdT"
+  }
+ ],
+ "ltk": [],
+ "b62": [
+  {
+   "n": "0",
+   "minlen": 11,
+   "b62": "00000000000"
+  },
+  {
+   "n": "1",
+   "minlen": 11,
+   "b62": "00000000001"
+  },
+  {
+   "n": "61",
+   "minlen": 11,
+   "b62": "0000000000Z"
+  },
+  {
+   "n": "62",
+   "minlen": 11,
+   "b62": "00000000010"
+  },
+  {
+   "n": "3843",
+   "minlen": 11,
+   "b62": "000000000ZZ"
+  },
+  {
+   "n": "3844",
+   "minlen": 11,
+   "b62": "00000000100"
+  },
+  {
+   "n": "9223372036854775807",
+   "minlen": 11,
+   "b62": "aZl8N0y58M7"
+  }
+ ]
+}
