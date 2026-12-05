@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
-import { reactive } from 'vue'
+import { reactive, shallowRef } from 'vue'
 import { isAbort, keywordHot, keywordSuggest } from '@/api/client'
-import { MOCK_KEYWORD_SUPPORT } from '@/api/mock/keyword'
 import type { Keyword } from '@/api/types'
 import { isDemo } from './source'
 import { useDiscoverStore } from './discover'
@@ -24,9 +23,14 @@ export const useSuggestStore = defineStore('suggest', () => {
   const hotPending = new Map<string, Promise<Keyword[] | null>>()
   const suggestCache = new Map<string, Keyword[]>()
 
+  const demoSupport = shallowRef<Record<string, { suggest: boolean; hot: boolean }> | null>(null)
   function support(platform: string): { suggest: boolean; hot: boolean } {
     if (blocked.has(platform)) return { suggest: false, hot: false }
-    const f = d.filters?.[platform] ?? (isDemo() ? MOCK_KEYWORD_SUPPORT[platform] : undefined)
+    let f: { suggest?: boolean; hot?: boolean } | undefined = d.filters?.[platform]
+    if (!f && isDemo()) {
+      if (!demoSupport.value) void import('@/api/mock/keyword').then((m) => (demoSupport.value = m.MOCK_KEYWORD_SUPPORT))
+      f = demoSupport.value?.[platform]
+    }
     return { suggest: !!f?.suggest, hot: !!f?.hot }
   }
 

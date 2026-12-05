@@ -1,6 +1,14 @@
 <script lang="ts">
 /** 已经加载并显示过的封面地址（所有卡片共用，所以放在模块里而不是 setup 里） */
 const shownCovers = new Set<string>()
+const SHOWN_MAX = 2000
+function markShown(url: string) {
+  shownCovers.add(url)
+  if (shownCovers.size > SHOWN_MAX) {
+    const first = shownCovers.values().next().value!
+    shownCovers.delete(first)
+  }
+}
 </script>
 
 <script setup lang="ts">
@@ -89,7 +97,7 @@ const loaded = ref(!!props.item.cover && shownCovers.has(props.item.cover))
 const failed = ref(false)
 function onCoverLoad() {
   loaded.value = true
-  if (props.item.cover) shownCovers.add(props.item.cover)
+  if (props.item.cover) markShown(props.item.cover)
 }
 const video = computed(() => props.item.kind === 'video' || props.item.media.some((m) => m.type === 'video'))
 const dur = computed(() => duration(props.item.media.find((m) => m.duration)?.duration))

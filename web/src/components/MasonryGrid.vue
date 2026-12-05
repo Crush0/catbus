@@ -177,7 +177,7 @@ let raf = 0
 let swallowUntil = 0
 
 function scroller(): HTMLElement | null {
-  return root.value?.closest<HTMLElement>('.discover, .author-page') ?? null
+  return root.value?.closest<HTMLElement>('main') ?? null
 }
 
 function apply(current: number) {

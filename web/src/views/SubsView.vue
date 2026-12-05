@@ -16,6 +16,8 @@ import { useNavStore } from '@/stores/nav'
 import { openVerify } from '@/stores/verify'
 import { commentsSupported } from '@/composables/useCommentsSupport'
 import { useBreakpoint } from '@/composables/useBreakpoint'
+import { toast } from '@/stores/toast'
+import { errorText } from '@/api/client'
 import { since } from '@/composables/format'
 import { errorTitle } from '@/i18n/errors'
 import { platformById } from '@/data/platforms'
@@ -91,7 +93,7 @@ async function downloadSelected() {
     void flyItems(picked, from)
     sel.none()
   } catch (e) {
-    alert((e as Error).message)
+    toast(errorText(e), 3200)
   }
 }
 </script>
@@ -313,6 +315,7 @@ h1 {
   -webkit-backdrop-filter: var(--lg-blur);
   backdrop-filter: var(--lg-blur);
   scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
 }
 .row {
   display: flex;

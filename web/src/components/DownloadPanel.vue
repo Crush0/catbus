@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { AlertCircle, ChevronDown, CircleCheck, Clock, Download, ImageOff, RotateCw, ShieldCheck, TimerOff, Trash2, X } from 'lucide-vue-next'
+import { AlertCircle, ChevronDown, CircleCheck, Clock, Download, FolderOpen, ImageOff, RotateCw, ShieldCheck, TimerOff, Trash2, X } from 'lucide-vue-next'
 import CatbusLoader from '@/components/CatbusLoader.vue'
 import GlassButton from '@/components/ui/GlassButton.vue'
 import { pushFailedWithFiles, type Batch, type DownloadItem } from '@/api/download'
@@ -11,7 +11,8 @@ import { since } from '@/composables/format'
 import { openVerify } from '@/stores/verify'
 import { prefersReducedMotion } from '@/composables/motion'
 import { useBreakpoint } from '@/composables/useBreakpoint'
-import { imgSrc } from '@/api/client'
+import { imgSrc, errorText } from '@/api/client'
+import { toast } from '@/stores/toast'
 import { errorTitle } from '@/i18n/errors'
 
 /**
@@ -22,6 +23,7 @@ const props = defineProps<{ open: boolean; anchor?: HTMLElement }>()
 const dl = useDownloadsStore()
 const { t } = useI18n()
 const bp = useBreakpoint()
+const isDesktop = typeof window !== 'undefined' && Boolean(window.catbusDesktop?.openDownloadFolder)
 const isOpen = computed(() => props.open)
 /** 弹层本身：手机上传送到 body 变成底部弹层，不在按钮里 */
 const panel = ref<HTMLElement>()
@@ -61,7 +63,7 @@ function batchStatus(b: Batch): string {
     if (c.expired) parts.push(t('download.batch.expired', { n: c.expired }, c.expired))
     return parts.join(' · ') || t('download.batch.finished')
   }
-  if (c.done > c.expired) parts.push(t('download.batch.delivered'))
+  if (c.done > c.expired) parts.push(t(isDesktop ? 'download.batch.savedDesktop' : 'download.batch.delivered'))
   if (c.failed) parts.push(t('download.batch.failed', { n: c.failed }, c.failed))
   if (c.expired) parts.push(t('download.batch.expired', { n: c.expired }, c.expired))
   return parts.join(' · ') || t('download.batch.finished')
@@ -77,7 +79,7 @@ function itemStatus(it: DownloadItem, b: Batch): string {
   if (got) return got
   const n = it.files.length
   // 整批结束后才交给浏览器
-  return counts(b).busy ? t('download.status.downloaded', { n }, n) : t('download.status.delivered', { n }, n)
+  return counts(b).busy ? t('download.status.downloaded', { n }, n) : t(isDesktop ? 'download.status.savedDesktop' : 'download.status.delivered', { n }, n)
 }
 /** 下了信息时显示取到了什么：「媒体 ✓ · 信息 ✓ · 评论 87/100（遇到风控，已停止）」 */
 function gotText(it: DownloadItem, b: Batch): string | null {
@@ -116,7 +118,7 @@ async function retry(batch: string, item?: string) {
   try {
     await dl.retry(batch, item)
   } catch (e) {
-    alert((e as Error).message)
+    toast(errorText(e), 3200)
   }
 }
 /** 人机验证：去浏览器验证，回来重试这一条（不给 item 时重试整批失败的） */
@@ -129,7 +131,15 @@ async function remove(batch: string, item?: string) {
   try {
     await dl.remove(batch, item)
   } catch (e) {
-    alert((e as Error).message)
+    toast(errorText(e), 3200)
+  }
+}
+
+async function openFolder(batch?: string, item?: string) {
+  try {
+    await window.catbusDesktop?.openDownloadFolder?.(batch, item)
+  } catch (e) {
+    toast(errorText(e), 3200)
   }
 }
 const removeLabel = (status?: string) => (status === 'queued' ? t('download.action.cancelRemove') : t('download.action.remove'))
@@ -264,8 +274,15 @@ onBeforeUnmount(() => {
   <RotateCw :size="14" />
   </GlassButton>
      </template>
-     <GlassButton v-if="savable(b)" icon size="sm" tone="quiet" class="open" v-tip="t('download.action.resave')" :aria-label="t('download.action.resave')" @click="dl.resave(b.id)">
-  <Download :size="15" />
+     <GlassButton
+       v-if="savable(b)"
+       icon size="sm" tone="quiet" class="open"
+       v-tip="isDesktop ? t('download.action.openFolder') : t('download.action.resave')"
+       :aria-label="isDesktop ? t('download.action.openFolder') : t('download.action.resave')"
+       @click="isDesktop ? openFolder(b.id, b.items[0]?.id) : dl.resave(b.id)"
+     >
+       <FolderOpen v-if="isDesktop" :size="15" />
+       <Download v-else :size="15" />
      </GlassButton>
      <GlassButton
        v-if="b.items[0]!.status !== 'running'"
@@ -316,8 +333,15 @@ onBeforeUnmount(() => {
     <RotateCw :size="14" />
   </GlassButton>
   </template>
-  <GlassButton v-if="savable(b)" icon size="sm" tone="quiet" class="open" v-tip="t('download.action.resaveBatch')" :aria-label="t('download.action.resaveBatch')" @click.stop="dl.resave(b.id)">
-  <Download :size="15" />
+  <GlassButton
+    v-if="savable(b)"
+    icon size="sm" tone="quiet" class="open"
+    v-tip="isDesktop ? t('download.action.openFolder') : t('download.action.resaveBatch')"
+    :aria-label="isDesktop ? t('download.action.openFolder') : t('download.action.resaveBatch')"
+    @click.stop="isDesktop ? openFolder(b.id) : dl.resave(b.id)"
+  >
+    <FolderOpen v-if="isDesktop" :size="15" />
+    <Download v-else :size="15" />
   </GlassButton>
   <GlassButton
   v-if="!b.items.some((it) => it.status === 'running')"
@@ -350,8 +374,15 @@ onBeforeUnmount(() => {
    <RotateCw :size="13" />
       </GlassButton>
     </template>
-    <GlassButton v-if="((it.status === 'done' && !it.expired) || pushFailedWithFiles(it)) && !counts(b).busy" icon size="sm" tone="quiet" class="open" v-tip="t('download.action.resave')" :aria-label="t('download.action.resave')" @click="dl.resave(b.id, it.id)">
- <Download :size="14" />
+    <GlassButton
+      v-if="((it.status === 'done' && !it.expired) || pushFailedWithFiles(it)) && !counts(b).busy"
+      icon size="sm" tone="quiet" class="open"
+      v-tip="isDesktop ? t('download.action.openFolder') : t('download.action.resave')"
+      :aria-label="isDesktop ? t('download.action.openFolder') : t('download.action.resave')"
+      @click="isDesktop ? openFolder(b.id, it.id) : dl.resave(b.id, it.id)"
+    >
+      <FolderOpen v-if="isDesktop" :size="14" />
+      <Download v-else :size="14" />
     </GlassButton>
     <GlassButton v-if="it.status !== 'running'" icon size="sm" tone="quiet" class="open del" v-tip="removeLabel(it.status)" :aria-label="removeLabel(it.status)" @click="remove(b.id, it.id)">
       <X :size="14" />
@@ -369,7 +400,8 @@ onBeforeUnmount(() => {
    </template>
         </section>
       </TransitionGroup>
-      <p class="note"><Download :size="12" aria-hidden="true" />{{ t('download.note') }}</p>
+      <p v-if="!isDesktop" class="note"><Download :size="12" aria-hidden="true" />{{ t('download.note') }}</p>
+      <button v-else type="button" class="note desktop-note" @click="openFolder()"><FolderOpen :size="12" aria-hidden="true" />{{ t('download.desktopNote') }}</button>
     </div>
   </Transition>
   </Teleport>
@@ -642,6 +674,17 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--hair);
   font-size: 11px;
   color: var(--ink-3);
+}
+.note.desktop-note {
+  width: calc(100% - 8px);
+  text-align: left;
+  border-radius: 10px;
+  padding: 7px 10px;
+  transition: color 0.15s, background 0.15s;
+}
+.note.desktop-note:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 .note svg {
   flex: none;

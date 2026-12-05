@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream'
 
 /**
  * 详情卡片的视频代理（AGENTS.md 7.9）：GET /api/media?platform=<p>&url=<地址>
@@ -30,8 +31,8 @@ export class MediaError extends Error {}
 
 /** 校验地址：https、主机在平台白名单里；`redirect` 时另接受平台的重定向目标 */
 export function checkMediaUrl(platform: string, raw: string, redirect = false): URL {
-  const conf = PLATFORMS[platform]
-  if (!conf) throw new MediaError('这个平台的视频不需要代理')
+  if (!Object.hasOwn(PLATFORMS, platform)) throw new MediaError('这个平台的视频不需要代理')
+  const conf = PLATFORMS[platform]!
   let u: URL
   try {
     u = new URL(raw)
@@ -58,7 +59,7 @@ function fail(res: ServerResponse, status: number, message: string) {
 
 export async function proxyMedia(req: IncomingMessage, res: ServerResponse) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res, 405, '只接受 GET')
-  const q = new URL(req.url ?? '/', 'http://localhost').searchParams
+  const q = new URL((req.url ?? '/').replace(/^\/+/, '/'), 'http://localhost').searchParams
   const platform = q.get('platform') ?? ''
   const abort = new AbortController()
   res.on('close', () => abort.abort())
@@ -86,10 +87,12 @@ export async function proxyMedia(req: IncomingMessage, res: ServerResponse) {
       const v = upstream.headers.get(h)
       if (v) res.setHeader(h, v)
     }
+    res.setHeader('x-content-type-options', 'nosniff')
+    res.setHeader('content-security-policy', "default-src 'none'; sandbox")
     // 直播流（FLV）是一条不断的流，不能缓存
     res.setHeader('cache-control', /x-flv|mpegurl/i.test(upstream.headers.get('content-type') ?? '') ? 'no-store' : 'private, max-age=600')
     if (!upstream.body || req.method === 'HEAD') return res.end()
-    Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream).on('error', () => res.destroy()).pipe(res)
+    pipeline(Readable.fromWeb(upstream.body as import('node:stream/web').ReadableStream), res, () => {})
   } catch (e) {
     if (abort.signal.aborted) return
     fail(res, e instanceof MediaError ? 400 : 502, (e as Error).message)

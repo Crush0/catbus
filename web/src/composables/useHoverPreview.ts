@@ -29,6 +29,7 @@ const active = ref<symbol | null>(null)
 
 /** 补全出来的预览视频；null 表示这条没有可预览的视频，不再重试 */
 const resolved = new Map<string, Promise<PreviewSource | null>>()
+const RESOLVED_MAX = 2000
 
 const directVideo = (item: Item) => item.media.find((m) => m.type === 'video' && m.url)?.url ?? null
 
@@ -67,6 +68,10 @@ function resolveSource(platform: string, item: Item, account: string | null): Pr
           })
     ).catch(() => null)
     resolved.set(key, p)
+    if (resolved.size > RESOLVED_MAX) {
+      const first = resolved.keys().next().value!
+      resolved.delete(first)
+    }
   }
   return p
 }

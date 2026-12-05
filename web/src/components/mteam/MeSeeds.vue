@@ -13,6 +13,7 @@ import { torrentInfo } from '@/composables/torrent'
 import { useSentinel } from '@/composables/sentinel'
 import { errorTitle } from '@/i18n/errors'
 import GlassButton from '@/components/ui/GlassButton.vue'
+import { imgSrc } from '@/api/client'
 
 /** 我的种子（设计稿 Y1）：五个分段，滚到底按 --cursor 翻页；点一行打开种子详情 */
 const { t } = useI18n()
@@ -107,7 +108,7 @@ watch(() => page.value.items.length, () => recheck())
       >
         <span class="main">
           <span class="cover">
-            <img v-if="r.item.cover" :src="r.item.cover" alt="" loading="lazy" referrerpolicy="no-referrer" />
+            <img v-if="r.item.cover" :src="imgSrc(r.item.cover)" alt="" loading="lazy" referrerpolicy="no-referrer" />
             <Layers v-else :size="18" aria-hidden="true" />
           </span>
           <span class="names">

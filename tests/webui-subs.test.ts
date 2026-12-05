@@ -62,6 +62,7 @@ describe('订阅（AGENTS 7.9「订阅」）', () => {
     await expect(addSub({ platform: 'xhs', kind: 'keyword', query: '猫', account: 'guest' })).rejects.toThrow('账号')
     await expect(addSub({ platform: 'weibo', kind: 'author', query: '123' })).rejects.toThrow('不支持')
     await expect(addSub({ platform: 'douyin', kind: 'keyword', query: '猫' })).rejects.toThrow('不支持')
+    await expect(addSub({ platform: 'constructor', kind: 'keyword', query: 'x' })).rejects.toThrow('不支持')
   })
 
   it('拼 argv：支持 latest 时带 --sort latest，查询放在 -- 之后', async () => {

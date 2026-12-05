@@ -4,6 +4,7 @@ import { useDiscoverStore } from '@/stores/discover'
 import { useLiveStore } from '@/stores/live'
 import { useMineStore } from '@/stores/mine'
 import { useInboxStore } from '@/stores/inbox'
+import { useMteamStore } from '@/stores/mteam'
 
 export type PageSection = 'discover' | 'me' | 'live' | 'inbox'
 
@@ -34,6 +35,7 @@ export function usePageSections(platform: () => string, current: () => PageSecti
       else if (v === 'inbox') inbox.open(p)
       else {
         mine.leave()
+        useMteamStore().leave()
         live.leave()
         inbox.leave()
         d.search()

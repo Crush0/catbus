@@ -1242,10 +1242,11 @@ All-In-One/
 ├── packages/assets-ocr/            # @cv-cat/catbus-assets-ocr
 ├── scripts/golden/<p>/             # 调用上游 Python 生成对拍数据
 ├── web/                            # 本地 WebUI 前端（Vite + Vue 3，见 7.9）：独立的 npm 包，构建产物随 catbus-cli 发布
+├── desktop/                        # 桌面版原型（Electron 外壳，见 7.10）：独立的 npm 包，不随 catbus-cli 发布
 └── tests/                          # vitest；golden/<p>/ 放对拍数据
 ```
 
-`.gitignore`：`references/`、`node_modules/`、`dist/`、`packages/assets-jd/`、`packages/assets-ocr/` 下的模型文件，`gen:assets` 下载的字体 `.cache/`，以及内部文档 `docs/trouble.md`、`docs/roadmap.md`。
+`.gitignore`：`references/`、`node_modules/`、`dist/`、`packages/assets-jd/`、`packages/assets-ocr/` 下的模型文件，`gen:assets` 下载的字体 `.cache/`，以及内部文档 `docs/trouble.md`、`docs/roadmap.md`；`desktop/` 下的 `node_modules/`、`.stage/`、`.cache/`、`out/`（见 7.10）。
 
 ### 7.8 provider 协议（规划中）
 
@@ -1354,7 +1355,7 @@ All-In-One/
   - **检查**：服务端每分钟扫一遍到期的订阅（`next_check` 已过），一次只检查一条，经 `/api/catbus` 同一个队列运行（runner.ts）。关键词订阅运行 `catbus <p> item search [-a <账号>] [--sort latest] --limit 20 -- <关键词>`，平台的 `item search` 支持 `latest` 时才带 `--sort latest`；作者订阅运行 `catbus <p> user items [-a <账号>] --limit 20 -- <作者>`。每次检查后的下一次在 30 分钟后，再随机加 0–5 分钟，把各条错开。新建的订阅在 0–60 秒内做第一次检查；第一次检查成功时只把已有的条目记进 `seen`，作为基线，不算新内容。之后不在 `seen` 里的条目进 `unread`。只在 `catbus web` 运行时检查：服务停着的时间不补。
   - **风控**：检查遇到 `RISK_CONTROL` 时，这个平台的全部订阅暂停（写进 `paused`，带 `detail.verify_url`），直到用户在订阅页点「恢复」；恢复后立刻检查一次这个平台到期的订阅。其他错误只记在这条订阅的 `error` 上（错误信封里的 `error`），下个周期照常重试；检查成功后清掉 `error`。
   - **接口**：`GET /api/subs` 返回 `{subs, paused}`；`POST /api/subs/add {platform, kind, query, label?, account?}`；`POST /api/subs/remove {id}`；`POST /api/subs/read {id}`（清空这条的 `unread`）；`POST /api/subs/check {id}`（立刻检查这一条；平台暂停时报 409）；`POST /api/subs/resume {platform}`。平台、账号名的校验同其他命令；关键词 1–100 个字符，不能有控制字符；作者只接受 http(s) 链接或 ID；`label` 最长 100 个字符。校验、同源、访问令牌的规则与其他 `/api/*` 相同，`--demo` 时拒绝。
-  - **订阅页**：侧栏 12306 下面一行「订阅」（铃铛图标，右侧是未读总数），地址 `/subs`，选中了一条订阅时带 `sub=<id>`，`?demo` 保留在最前；和本地收藏一样盖在发现页上面，聚合模式下也能进。左侧是订阅列表：每行是平台图标、关键词或作者名、未读数、上次检查的相对时间，有错误时显示错误。右侧是选中那条订阅的新内容，复用瀑布流、卡片、详情卡片、批量选择与下载；顶部是「全部标为已读」「立即检查」「取消订阅」（取消要点两次）。没有未读时右侧写「没有新内容」。平台被风控暂停时，列表上方一条琥珀色提示「<平台>遇到风控，订阅已暂停」，带「去验证」（有验证链接时）和「恢复」。订阅页打开时每 60 秒重新读一次 `/api/subs`。没有订阅时写「还没有订阅」，并说明在哪里订阅。手机上订阅列表在上面，点一条进入它的新内容。
+  - **订阅页**：侧栏 12306 下面一行「订阅」（铃铛图标，右侧是未读总数），地址 `/subs`，选中了一条订阅时带 `sub=<id>`，`?demo` 保留在最前；和本地收藏一样盖在发现页上面，聚合模式下也能进。左侧是订阅列表：每行是平台图标、关键词或作者名、未读数、上次检查的相对时间，有错误时显示错误。右侧是选中那条订阅的新内容，复用瀑布流、卡片、详情卡片、批量选择与下载；顶部是「全部标为已读」「立即检查」「取消订阅」（取消要点两次）。没有未读时右侧写「没有新内容」。平台被风控暂停时，列表上方一条琥珀色提示「<平台>遇到风控，订阅已暂停」，带「去验证」（有验证链接时）和「恢复」。订阅页打开或有订阅时每 60 秒重新读一次 `/api/subs`（网页切到后台时不读）；读到之前没见过的未读条目时弹提示（带「查看」），浏览器已允许通知时另发一条系统通知，页面刚打开时的第一次读取只作基线、不提示。没有订阅时写「还没有订阅」，并说明在哪里订阅。手机上订阅列表在上面，点一条进入它的新内容。
   - **演示模式**：页面里模拟订阅（存在内存里，刷新后清空），新建的订阅马上带几条演示的新内容，「立即检查」再随机多出几条。
 - **12306 查询页**：Penpot 设计稿 `design-12306` 的 V1（亮色）、V2（暗色）、V3（手机）、V4（中转）、V5（各种状态）。12306 不是内容平台，没有瀑布流，单独一页（`web/src/views/RailView.vue`，状态在 `web/src/stores/rail.ts`）。
   - **入口**：侧栏渠道列表最后，与内容平台之间隔一条分隔线，一行「12306」带「免登录」标签（`web/src/data/platforms.ts` 的 `RAIL`，不在 `PLATFORMS` 里，所以不进发现页、聚合、筛选和渠道缓存）；渠道计数算上它（单一模式 14，聚合模式的总数仍是 13）。点它进入查询页，点别的渠道回到发现页。在查询页上「单一 / 聚合」开关置灰；聚合模式下这一行置灰，提示「12306 不参与聚合」，点了只闪现提示。账号卡换成「无需登录 · 购票请前往 12306 官方」，不能点。顶栏只有标题（上方小字「12306 · 免登录查询」，标题「车票查询」）和主题按钮，没有搜索框和下载记录按钮；演示数据时同样显示「当前状态仅供演示」标记。
@@ -1414,6 +1415,19 @@ All-In-One/
 - **吉祥物**：侧栏顶部的车掌小姐头像是关键帧动画（`MascotAvatar.vue`）。帧在一张图集里（`web/src/assets/mascot/anim/atlas.webp`，清单 `web/src/data/mascot-anim.json`），首屏只加载中立帧 `neutral.webp`，图集在空闲时加载，没到之前点击只有回弹。每个动作分「入 → 循环 → 出」，入的第一帧和出的最后一帧都是中立姿势，所以动作之间直接衔接；切帧时叠一个挤压回弹（Web Animations），探身的位移和爱心、蒸汽粒子由 GSAP 做，图里不画特效；空闲时的呼吸漂浮是 CSS 动画，眨眼的回弹也不经 GSAP，动作结束后不留常驻的补间，空闲时主线程不逐帧写样式。空闲时每 2.4–5.6 秒眨眼，偶尔猫抖耳朵；鼠标在头像附近时眼睛看向鼠标（左 / 右 / 上）。点头顶（或按住来回蹭）是摸头，点脸是戳脸（左右各一帧，愣一下），8 秒内再戳或连点 4 次以上会害羞捂脸，点身体直接害羞，点肩上的小黑猫它会躲进挎包再回来。5 秒内连点 8 次会生气：鼓腮扭头不理人，期间再点没有反应，几秒后偷看一眼、笑出来恢复。3 分钟没有鼠标和键盘操作时打瞌睡（闭眼点头），鼠标移到头像上或点到她时惊醒。空闲 45–90 秒随机探身张望一次：裁剪圆从圆环内圈向上长大，上半身越过圆环，下半身仍被圆环下沿挡住，扒着圆环的手单独一层盖在圆环上面（层级做出的裸眼 3D）；点击或鼠标悬停时不探身，探身中点击会缩回。缩回时整个人先沉到圆环下沿后面、裁剪圆同步收回（帽子不会被收拢的圆切到），藏住之后换回中立帧再从下面冒回原位。平板窄栏的小头像（小于 80px）只眨眼，不响应点击。减少动效时不漂浮、不探身、不出粒子，点击只换一下表情。帧的出图方法见 `scripts/assets/mascot.md`。
 - **下拉列表**：一律用公共组件 `web/src/components/AppSelect.vue`（设计稿 U、U2、U3），不用原生 `<select>`。桌面和平板上是玻璃胶囊触发器加传送到 body 的玻璃菜单（与时间筛选同一套样式）：菜单与触发器左对齐、宽度不小于触发器，下方放不下时向上弹出；超过 8 项时最高 340、内部滚动，上下有内容时对应的边渐隐；选项可带平台 logo 或图标，可以用分隔线分组；置灰项（`disabled` 为原因）悬停用 tooltip 说明。键盘照 APG 的 select-only combobox：焦点一直在触发器上（`role="combobox"`，菜单 `role="listbox"`），↓ / ↑ / Enter / 空格打开，↑ ↓ 循环（跳过置灰项）、Home / End、Enter / 空格选中、Tab 收起，打字跳到首字母匹配的项。Esc 只收菜单：外层 BottomSheet 看到 `[data-esc-layer]` 时不关自己。筛选栏里的下拉用 chip 样式（`variant="chip"`）：宽度随文字、高 32（手机 44），`active` 时为红色激活态，插槽 `value` 自定义触发器上的文字；`disabled` 可以给原因字符串，悬停用 tooltip 说明、触屏点按时闪现。手机上不弹浮层菜单，改为底部弹层（BottomSheet，标题和说明取设置项），选项高 52，点选即生效；触发器高 44、字号 16。
 - **设计**：配色沿用第 1.1 节（藏青 `#232838`、红 `#E8414F`），吉祥物头像在 `web/src/assets/mascot/`；平台图标直接引用 `scripts/assets/logos/`。
+
+### 7.10 桌面版（原型）
+
+`desktop/` 是 WebUI 的桌面外壳：Electron 只负责窗口和系统集成，catbus 的服务和每条命令都跑在应用附带的官方 Node 上，与 `npm i -g catbus-cli` 的用户拿到的是同一份包。它是独立的 npm 包（`private: true`），自己装依赖，不加进根目录的 workspaces，也不进 catbus-cli 的发布内容。
+
+- **进程**：Electron 主进程用附带的 Node 起 `desktop/server.mjs`，它加载 `dist/webui/server.js` 的 `startServer`，只监听 `127.0.0.1`，不写 `cache/webui/server.json`，所以与命令行的 `catbus web` 互不干扰；就绪后在 stdout 写一行 `{"type":"ready","port":…}`，stdin 关闭（Electron 退出或崩溃）时退出，不留孤儿进程。服务意外退出时自动重启两次，仍失败就报错退出。
+- **端口**：页面的 localStorage 按 origin 存，端口要固定：默认 47815，记在 userData 的 `port`；被占用时退回随机端口并记下新的。
+- **窗口**：`contextIsolation`、`sandbox` 打开，不开 `nodeIntegration`；不是本地服务的链接（原链接、验证链接）交给系统浏览器。macOS 去掉标题栏，红绿灯放进侧栏，桌面版专用的样式由主进程注入，不改 `web/` 的源码。窗口大小和位置记在 userData。
+- **preload**（`window.catbusDesktop`）：`openDownloadFolder(batch?, item?)` 在 Finder / 资源管理器里显示下载的文件，`notifySub({id, title, body})` 发系统通知（点通知打开那条订阅）。页面以 `window.catbusDesktop` 是否存在判断桌面版。主进程只接受本地服务主框架的 IPC。preload 还把 `<html lang>`、`data-theme` 告诉主进程：应用菜单与右键菜单跟随 WebUI 的语言（四种，见 7.9「多语言」），窗口底色跟随主题；菜单「设置…」向页面派发 `catbus:open-settings`。
+- **下载**：本地服务交给浏览器的文件直接存进系统「下载/catbus」文件夹（不弹另存为，重名时加 ` (1)`），下载记录里的「重新保存」换成「打开文件夹」。
+- **订阅通知**：页面读到订阅的新未读条目时（见 7.9「订阅页」），桌面版用 Electron 发系统通知，点通知打开那条订阅；窗口在后台时也继续每 60 秒读一次。
+- **开发**：根目录先 `npm run build && npm run build:web`，再在 `desktop/` 下 `npm i`、`npm run dev`（`npm run dev:demo` 为演示模式）。开发时 Node 取 `CATBUS_DESKTOP_NODE` 或 PATH 里的 `node`，catbus 取仓库根目录。
+- **打包**：`npm run stage` 把 `npm pack` 出的 catbus-cli 与两个 assets 包按目标系统装进 `desktop/.stage/catbus/`，并下载 nodejs.org 的官方 Node（校验 SHASUMS256，缓存在 `desktop/.cache/`）放进 `.stage/node/`；`npm run pack` / `npm run dist` 再用 electron-builder 出包，`afterPack` 把 `.stage/` 复制进应用的 Resources，并检查 `.stage` 的系统和架构与打包目标一致。目前没有签名和公证，也没有自动更新、CI 构建。
 
 ## 8. 开发约定
 

@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, reactive, ref, shallowRef } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { isAbort } from '@/api/client'
 import {
   SEED_STATUSES,
@@ -243,6 +243,13 @@ export const useMteamStore = defineStore('mteam', () => {
   function leave() {
     active.value = false
   }
+
+  // 切换账号时：如果页面在前台则刷新数据，不在前台则标记需要重新加载
+  watch(account, (cur, prev) => {
+    if (cur?.account === prev?.account) return
+    if (active.value) refresh()
+    else started.value = false
+  })
 
   // 前进 / 后退：地址是「我的」页就按地址恢复分段，否则离开
   addEventListener('popstate', () => {

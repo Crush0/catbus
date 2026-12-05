@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { useSeenStore } from '@/stores/seen'
 import { useI18n } from 'vue-i18n'
 import SettingRow from './SettingRow.vue'
@@ -45,6 +45,7 @@ function clearSeen() {
   clearing.value = false
   seen.clear()
 }
+onBeforeUnmount(() => clearTimeout(clearTimer))
 
 /** 主题从刚点的按钮处展开（View Transitions 圆形展开） */
 let origin: { x: number; y: number } | undefined

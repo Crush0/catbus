@@ -12,11 +12,11 @@ import MeSeeds from '@/components/mteam/MeSeeds.vue'
 import MeBonus from '@/components/mteam/MeBonus.vue'
 import MeCollects from '@/components/mteam/MeCollects.vue'
 import { useMteamStore, MTEAM_ID } from '@/stores/mteam'
-import { useDiscoverStore } from '@/stores/discover'
 import { useNavStore } from '@/stores/nav'
 import { useSourceStore } from '@/stores/source'
 import { openLogin } from '@/stores/login'
 import { useBreakpoint } from '@/composables/useBreakpoint'
+import { usePageSections } from '@/composables/sections'
 import { waveWhileLoading } from '@/composables/motion'
 import { dateTime } from '@/composables/format'
 import { platformById } from '@/data/platforms'
@@ -27,7 +27,6 @@ import { platformById } from '@/data/platforms'
  */
 const { t } = useI18n()
 const m = useMteamStore()
-const d = useDiscoverStore()
 const nav = useNavStore()
 const src = useSourceStore()
 const bp = useBreakpoint()
@@ -47,19 +46,8 @@ const method = computed(() => {
   return ''
 })
 
-/** 手机：标题下面「发现 / 我的」分段 */
-const sections = computed(() => [
-  { value: 'discover', label: t('mteam.nav.discover') },
-  { value: 'me', label: t('mteam.nav.me') },
-])
-const section = computed({
-  get: () => 'me',
-  set: (v: string) => {
-    if (v !== 'discover') return
-    m.leave()
-    d.search()
-  },
-})
+/** 手机：标题下面「发现 / 我的 / 收件箱」分段（按平台能力列出） */
+const { options: sections, model: section, show: showSections } = usePageSections(() => MTEAM_ID, () => 'me')
 
 watch(() => m.busy, (on) => waveWhileLoading(on), { immediate: true })
 onBeforeUnmount(() => waveWhileLoading(false))
@@ -108,7 +96,7 @@ watch(() => m.hasAccount, (on) => on && m.ensureLoaded(), { immediate: true })
       <ThemeToggle class="tool" />
     </header>
 
-    <div v-if="bp.phone" class="phone-seg">
+    <div v-if="bp.phone && showSections" class="phone-seg">
       <SegmentedControl v-model="section" :options="sections" :label="meta.name" />
       <span v-if="m.hasAccount && updated" class="upd-phone mono">{{ updated }}</span>
     </div>

@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { execFile, type ChildProcess } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, posix, relative, resolve, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -251,7 +251,7 @@ export interface Batch {
 
 const PLATFORM = /^[a-z0-9-]{1,16}$/
 const ACCOUNT = /^[a-z0-9][a-z0-9_-]{0,31}$/
-const ITEM_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
+const ITEM_ID = /^@?[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/
 /** 批次 ID 是 randomUUID；记录文件可能被改过，拼路径前先校验 */
 const BATCH_ID = /^[A-Za-z0-9][A-Za-z0-9-]{0,63}$/
 const MAX_ITEMS = 200
@@ -269,8 +269,12 @@ export const batchDir = (id: string) => join(downloadsRoot(), id)
 let loaded = false
 let batches: Batch[] = []
 let sweeper: ReturnType<typeof setInterval> | undefined
+let activeChild: ChildProcess | null = null
+let stopping = false
+const xlsxCache = new Map<string, { data: Buffer; timer: ReturnType<typeof setTimeout> }>()
 
 function ensureLoaded() {
+  stopping = false
   if (loaded) return
   loaded = true
   batches = load()
@@ -284,12 +288,31 @@ export function initDownloads() {
   ensureLoaded()
 }
 
-/** 测试用：丢掉内存里的记录，下次用到时按当前 CATBUS_HOME 重新读 */
-export function resetDownloadsForTest() {
-  loaded = false
-  batches = []
+/** 服务关闭时调用：停掉定时器和正在运行的下载子进程 */
+export function stopDownloads() {
+  stopping = true
   if (sweeper) clearInterval(sweeper)
   sweeper = undefined
+  for (const v of xlsxCache.values()) clearTimeout(v.timer)
+  xlsxCache.clear()
+  if (activeChild && activeChild.exitCode === null && activeChild.signalCode === null) {
+    const c = activeChild
+    activeChild = null
+    c.kill('SIGTERM')
+    const t = setTimeout(() => {
+      if (c.exitCode === null && c.signalCode === null) c.kill('SIGKILL')
+    }, 3_000)
+    t.unref()
+    c.once('exit', () => clearTimeout(t))
+  }
+}
+
+/** 测试用：丢掉内存里的记录，下次用到时按当前 CATBUS_HOME 重新读 */
+export function resetDownloadsForTest() {
+  stopDownloads()
+  stopping = false
+  loaded = false
+  batches = []
 }
 
 function load(): Batch[] {
@@ -373,6 +396,7 @@ function itemDir(base: string, id: string, title: string | null, taken: Map<stri
 /** item 只接受 http(s) 链接或 ID，不会被当成选项 */
 export function itemRef(v: unknown): string {
   if (typeof v !== 'string') throw new DownloadError('缺少条目')
+  if (v.includes('..')) throw new DownloadError('条目只能是链接或 ID')
   if (ITEM_ID.test(v)) return v
   let u: URL
   try {
@@ -644,7 +668,17 @@ export async function prepareDelivery(batchId: string, item: string | null, only
   }
   if (docs.length) {
     const name = `catbus-${batch.platform}-${stamp(batch.created_at)}.xlsx`
-    files.push({ data: await toXlsx(docs), entry: name, name })
+    const cacheKey = `${batch.id}:${item ?? ''}:${[...only].sort().join(',')}:${batch.finished_at ?? ''}`
+    let data = xlsxCache.get(cacheKey)?.data
+    if (!data) {
+      data = await toXlsx(docs)
+      const prev = xlsxCache.get(cacheKey)
+      if (prev) clearTimeout(prev.timer)
+      const timer = setTimeout(() => xlsxCache.delete(cacheKey), 15_000)
+      timer.unref?.()
+      xlsxCache.set(cacheKey, { data, timer })
+    }
+    files.push({ data, entry: name, name })
   }
   if (!files.length) throw new DeliveryError(404, '没有可以交给浏览器的文件')
   if (files.length === 1) {
@@ -683,6 +717,7 @@ async function pump() {
   running = true
   try {
     for (;;) {
+      if (stopping) break
       // 先进先出：最早的批次在数组末尾
       const batch = [...batches].reverse().find((b) => b.items.some((it) => it.status === 'queued'))
       const item = batch?.items.find((it) => it.status === 'queued')
@@ -751,7 +786,8 @@ function download(batch: Batch, item: DownloadItem, dir: string): Promise<CliRes
   if (batch.account) argv.push('-a', batch.account)
   argv.push('--dir', dir, ...optionArgs(opts), '--', item.url)
   return new Promise((resolve, reject) => {
-    execFile(file, argv, { timeout: 10 * 60_000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+    const child = execFile(file, argv, { timeout: 10 * 60_000, maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {
+      if (activeChild === child) activeChild = null
       let env: unknown
       try {
         env = JSON.parse(stdout)
@@ -764,5 +800,6 @@ function download(batch: Batch, item: DownloadItem, dir: string): Promise<CliRes
         reject(e)
       }
     })
+    activeChild = child
   })
 }

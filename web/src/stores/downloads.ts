@@ -6,6 +6,18 @@ import type { Item } from '@/api/types'
 import { toast } from '@/stores/toast'
 import { t } from '@/i18n'
 
+declare global {
+  interface Window {
+    catbusDesktop?: {
+      isDesktop?: boolean
+      openDownloadFolder?: (batchId?: string, itemId?: string) => Promise<void>
+      notifySub?: (payload: { id: string; title: string; body: string }) => Promise<boolean>
+    }
+  }
+}
+
+const isDesktop = typeof window !== 'undefined' && Boolean(window.catbusDesktop?.openDownloadFolder)
+
 /**
  * 下载面板上次的选择 → 这一批的下载选项：勾了评论就隐含信息，条数取设置里的值。
  * `comments` 为 false 时（这些平台都没有评论）不取评论。
@@ -142,7 +154,7 @@ export const useDownloadsStore = defineStore('downloads', () => {
         toast(t('download.status.expired'), 3200)
         // 服务端已把条目标为已过期，刷新后出现重试按钮
         void refresh()
-      } else if (!quiet) toast(auto ? t('download.toast.done') : t('download.toast.saved'), 2400)
+      } else if (!quiet) toast(auto ? t(isDesktop ? 'download.toast.doneDesktop' : 'download.toast.done') : t('download.toast.saved'), 2400)
     } catch (e) {
       toast((e as Error).message, 3200)
     }

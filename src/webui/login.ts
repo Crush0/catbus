@@ -108,7 +108,11 @@ export async function buildLogin(req: LoginRequest): Promise<{ argv: string[]; s
       return { argv: [...argv, '--api-key-stdin'], stdin: secret(f, 'apiKey', 'API Key') }
     case 'sms':
       // 第三步：CLI 已保存待选中间态，只带 --user，不再带 --code
-      if (req.step === 'select') return { argv: [...argv, '--user', field(f, 'user', USER_ID, '用户 ID')], stdin: null }
+      if (req.step === 'select') {
+        const selectArgv = [...argv, '--user', field(f, 'user', USER_ID, '用户 ID')]
+        if (f.code?.trim()) selectArgv.push('--code', field(f, 'code', CODE, '验证码'))
+        return { argv: selectArgv, stdin: null }
+      }
       return verify
         ? { argv: [...argv, '--code', field(f, 'code', CODE, '验证码')], stdin: null }
         : { argv: [...argv, '--phone', field(f, 'phone', PHONE, '手机号')], stdin: null }
@@ -151,6 +155,16 @@ const QR_LINE = /二维码图片：(.+\.png)\s*$/
 const SCANNED_LINE = /^\[catbus\]\s*(?:换码前发现)?已扫码/
 const QR_TIMEOUT = 240_000
 
+function terminateLogin(child: ChildProcess) {
+  if (child.exitCode !== null || child.signalCode !== null) return
+  child.kill('SIGTERM')
+  const timer = setTimeout(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+  }, 3_000)
+  timer.unref()
+  child.once('exit', () => clearTimeout(timer))
+}
+
 function spawnCli(argv: string[], stdin: string | null): ChildProcess {
   const { file, prefix } = resolveCli()
   // 登录不加 -q：二维码图片路径和提示都在 stderr 的 info 行里
@@ -176,20 +190,27 @@ function parseEnvelope(stdout: string): unknown {
   }
 }
 
+const activeChildren = new Set<ChildProcess>()
+
 /** 一次性完成的登录（cookie、API Key、短信、密码）：等子进程结束，返回信封 */
 export function runOnce(argv: string[], stdin: string | null): Promise<unknown> {
   return new Promise((resolve) => {
     const child = spawnCli(argv, stdin)
+    activeChildren.add(child)
     let out = ''
-    child.stdout!.on('data', (c) => (out += c))
+    child.stdout!.setEncoding('utf8')
+    child.stdout!.on('data', (c: string) => (out += c))
     child.stderr!.resume()
-    const timer = setTimeout(() => child.kill('SIGTERM'), 120_000)
+    const timer = setTimeout(() => terminateLogin(child), 120_000)
+    timer.unref()
     // 'error' 之后可能还有 'close'（也可能没有）：resolve 只认第一次
     child.on('error', (e) => {
+      activeChildren.delete(child)
       clearTimeout(timer)
       resolve(spawnError(e))
     })
     child.on('close', () => {
+      activeChildren.delete(child)
       clearTimeout(timer)
       resolve(parseEnvelope(out))
     })
@@ -198,6 +219,7 @@ export function runOnce(argv: string[], stdin: string | null): Promise<unknown> 
 
 /** 扫码登录：子进程在后台等待扫码，页面轮询 session */
 export function startQrcode(platform: string, argv: string[]): Session {
+  sweep()
   // 同一平台同时只保留一个扫码会话
   for (const s of sessions.values()) if (s.platform === platform) cancel(s.id)
   const s: Session = { id: randomUUID(), platform, state: 'running', qrcode: null, scanned: false, message: '正在获取二维码…', envelope: null, child: null, updatedAt: Date.now() }
@@ -206,7 +228,8 @@ export function startQrcode(platform: string, argv: string[]): Session {
   s.child = child
   let out = ''
   let buf = ''
-  child.stdout!.on('data', (c) => (out += c))
+  child.stdout!.setEncoding('utf8')
+  child.stdout!.on('data', (c: string) => (out += c))
   child.stderr!.setEncoding('utf8')
   child.stderr!.on('data', (chunk: string) => {
     buf += chunk
@@ -240,7 +263,8 @@ export function startQrcode(platform: string, argv: string[]): Session {
       s.updatedAt = Date.now()
     }
   })
-  const timer = setTimeout(() => child.kill('SIGTERM'), QR_TIMEOUT)
+  const timer = setTimeout(() => terminateLogin(child), QR_TIMEOUT)
+  timer.unref()
   child.on('error', (e) => {
     clearTimeout(timer)
     if (s.child !== child) return
@@ -274,9 +298,15 @@ export function cancel(id: string): void {
   if (s.child) {
     s.state = 'error'
     s.envelope = { ok: false, data: null, page: null, error: { code: 'CANCELLED', message: '已取消登录', hint: null, detail: null } }
-    s.child.kill('SIGTERM')
+    terminateLogin(s.child)
   }
   sessions.delete(id)
+}
+
+export function stopAllLogins(): void {
+  for (const id of [...sessions.keys()]) cancel(id)
+  for (const child of [...activeChildren]) terminateLogin(child)
+  activeChildren.clear()
 }
 
 /** 结束超过 5 分钟的会话 */
