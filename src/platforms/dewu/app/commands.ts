@@ -547,3 +547,9 @@ export async function historyList(ctx: HandlerContext): Promise<{ data: Item[]; 
   return paged(items, nextCursor, hasMore)
 }
 
+/**
+ * 用户的帖子（`user items`，WebUI 的作者页）：得物没有 item list，同一实现按 post list 走
+ * （sns-rec uhomepage/contents，`userPostItem` 归一化）。与 postList 相同；注册表按命名约定接 `userItems`。
+ */
+export const userItems = postList
+

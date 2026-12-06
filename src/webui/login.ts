@@ -7,6 +7,7 @@ import { resolveCli } from './cli.js'
 /**
  * WebUI 的登录（AGENTS.md 7.9）：按表单字段拼 `catbus <p> auth login` 的 argv。
  * cookie / 密码 / API Key 只经 stdin 传给子进程，不进 argv，也不回传给页面。
+ * 端用注册表的 defaultEndpoint（通常是 web；得物是 app-only，读它的 app 端）。
  */
 
 export type Method = 'qrcode' | 'sms' | 'password' | 'cookie' | 'apikey'
@@ -63,7 +64,7 @@ function loadRegistry(): Promise<Platform[]> {
 export async function loginInfo(platform: string): Promise<LoginInfo> {
   if (!PLATFORM.test(platform)) throw new LoginError('未知平台')
   const p = (await loadRegistry()).find((x) => x.id === platform)
-  const web = p?.endpoints.web
+  const web = p?.endpoints[p.defaultEndpoint]
   if (!p || !web || web === 'planned') throw new LoginError('未知平台')
   const login: { methods: readonly string[]; default?: string } = web.login ?? { methods: [] }
   const methods = login.methods.filter((m): m is Method => WEB_METHODS.has(m as Method))

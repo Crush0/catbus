@@ -16,7 +16,7 @@
 - 搜索发现词：`keyword suggest <前缀>`、`keyword hot`（走本机签名桥；得物没有热度数值）
 - 社区帖子：`post get <帖子>`（帖子 id 或 `https://www.dewu.com/trend/<id>`）、`post search <关键词>`（`--type video|image`；纯 Node 直发；搜索只有第一页）、`post list [<用户>]`（用户主页的动态，省略为当前账号，`--limit` / `--cursor` 翻页）
 - 评论：`comment list <帖子|商品> [--product]`（帖子评论与商品评价都纯 Node 直发；商品 URL 自动按商品处理，纯 ID 加 `--product`）；`comment list`（省略参数 = 我的评论，走本机签名桥）
-- 用户与关系：`user get me`（走本机签名桥，登录态）；`user get <user>`（userId 或主页链接，纯 Node 直发）；`user following <用户>` / `user followers <用户>`（关注 / 粉丝列表，纯 Node 直发，翻页）
+- 用户与关系：`user get me`（走本机签名桥，登录态）；`user get <user>`（userId 或主页链接，纯 Node 直发）；`user items <用户>`（用户发布的商品，与 post list 同一实现，翻页）；`user following <用户>` / `user followers <用户>`（关注 / 粉丝列表，纯 Node 直发，翻页）
 - 个人中心：`user likes [<用户>]` / `user collects [<用户>]`（赞过 / 收藏的帖子，App 用户主页页签，纯 Node 直发，翻页）；`want list`（想要的商品，走本机签名桥，一次取全）；`history list`（浏览足迹·商品，走本机签名桥，翻页）
 
 ## 做不到

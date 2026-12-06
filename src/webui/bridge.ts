@@ -39,6 +39,9 @@ const READ_COMMANDS: Record<string, readonly string[]> = {
   'item related': ['--limit'],
   // 猫眼演出的城市搜索（AGENTS.md 7.9「猫眼演出的 bridge 命令」）：只认 maoyan，关键词放在 `--` 之后
   'poi search': [],
+  // 得物「我的」页的作品标签（web/src/api/mine.ts 的 LIST_ARGV_BY_PLATFORM）：得物没有 item list，走 post list；
+  // 只认 dewu（校验在下面的位置参数分支），可带 -a / --limit / --cursor
+  'post list': ['--limit', '--cursor'],
   // 各平台的「我的」页（AGENTS.md 7.9「各平台的「我的」页」）：列表命令不带位置参数（即当前账号），
   // folder items / series items 的 <folder> <series> 放在 `--` 之后
   'item list': ['--limit', '--cursor'],
@@ -114,6 +117,26 @@ const MAOYAN_OPTIONS: Record<string, Record<string, (v: string) => boolean>> = {
 const MAOYAN_FLAGS: Record<string, readonly string[]> = {
   'item get': ['--tickets'],
 }
+/**
+ * 得物（AGENTS.md 7.9；app-only 平台，能力走注册表的默认端）：只有平台是 dewu 时才放行的选项。
+ * `item search` 的搜索筛选（品牌、尺码、价格区间、服务、分类；AGENTS.md 4.7）取值从宽——
+ * 品牌名、尺码、服务代码都可能是任意文本，价格是数字；`feed list` 的 `--kind recommend`（只有推荐流）。
+ */
+const DEWU = 'dewu'
+/** 数字（价格区间，元） */
+const NUMBER = /^\d+(\.\d+)?$/
+const DEWU_OPTIONS: Record<string, Record<string, (v: string) => boolean>> = {
+  'item search': {
+    '--brand': SAFE_VALUE.test.bind(SAFE_VALUE),
+    '--size': SAFE_VALUE.test.bind(SAFE_VALUE),
+    '--service': SAFE_VALUE.test.bind(SAFE_VALUE),
+    '--category': SAFE_VALUE.test.bind(SAFE_VALUE),
+    '--price-min': NUMBER.test.bind(NUMBER),
+    '--price-max': NUMBER.test.bind(NUMBER),
+  },
+  'feed list': { '--kind': (v) => v === 'recommend' },
+}
+const DEWU_FLAGS: Record<string, readonly string[]> = {}
 /** 联想前缀的长度上限（按字符计） */
 const PREFIX_MAX = 100
 
@@ -247,11 +270,16 @@ export function validateArgv(argv: unknown): string[] {
   const cmd = `${resource} ${action}`
   const allowed = READ_COMMANDS[cmd]
   if (!allowed) throw new Error(`WebUI 暂不开放命令：${resource} ${action}`)
-  const rules = { ...(COMMAND_RULES[cmd] ?? {}), ...(platform === MAOYAN ? (MAOYAN_OPTIONS[cmd] ?? {}) : {}) }
+  const rules = {
+    ...(COMMAND_RULES[cmd] ?? {}),
+    ...(platform === MAOYAN ? (MAOYAN_OPTIONS[cmd] ?? {}) : {}),
+    ...(platform === DEWU ? (DEWU_OPTIONS[cmd] ?? {}) : {}),
+  }
   const flags = [
     ...(READ_FLAGS[cmd] ?? []),
     ...(platform === MAOYAN ? (MAOYAN_FLAGS[cmd] ?? []) : []),
     ...(platform === BILIBILI ? (BILIBILI_FLAGS[cmd] ?? []) : []),
+    ...(platform === DEWU ? (DEWU_FLAGS[cmd] ?? []) : []),
   ]
 
   const positional: string[] = []
@@ -271,6 +299,10 @@ export function validateArgv(argv: unknown): string[] {
   } else if (resource === 'user' && (action === 'get' || action === 'items')) {
     // <user> 与 <item> 同样只接受 http(s) 链接或 ID
     positional.push(itemRef(rest.shift()))
+  } else if (resource === 'post' && action === 'list') {
+    // 只认 dewu（「我的」页的作品标签，web/src/api/mine.ts）；<user> 可省略（当前账号），给了就按 <user> 校验
+    if (platform !== DEWU) throw new Error(`WebUI 暂不开放命令：${resource} ${action}`)
+    if (rest.length && rest[0] !== '-a' && !rest[0].startsWith('-')) positional.push(itemRef(rest.shift()!))
   } else if (resource === 'msg' && action === 'history') {
     const conv = rest.shift()
     if (!conv) throw new Error('缺少会话')

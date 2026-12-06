@@ -39,11 +39,11 @@ export function mockFilters(): Record<string, { search: boolean; sort: string[] 
   )
 }
 
-/** web 端 `comment list` 已实现的平台（与注册表一致）：下载时可以带评论 */
-const MOCK_COMMENT_PLATFORMS = ['xhs', 'douyin', 'tiktok', 'bilibili', 'kuaishou', 'weibo', 'jd', 'x', 'youtube']
+/** 默认端 `comment list` 已实现的平台（与注册表一致）：下载时可以带评论 */
+const MOCK_COMMENT_PLATFORMS = ['xhs', 'douyin', 'tiktok', 'bilibili', 'kuaishou', 'weibo', 'jd', 'x', 'youtube', 'dewu']
 
-/** web 端 `user get` 和 `user items` 都已实现的平台（与注册表一致） */
-const MOCK_AUTHOR_PLATFORMS = ['xhs', 'douyin', 'tiktok', 'bilibili', 'kuaishou', 'weibo', 'x', 'youtube']
+/** 默认端 `user get` 和 `user items` 都已实现的平台（与注册表一致） */
+const MOCK_AUTHOR_PLATFORMS = ['xhs', 'douyin', 'tiktok', 'bilibili', 'kuaishou', 'weibo', 'x', 'youtube', 'dewu']
 
 function mockFilterValues(): Record<string, { search: boolean; sort: string[] | null; type: string[] | null; time: string[] | null; kind: string[] | null; order: string[] | null }> {
   const f = (sort: string[] | null, type: string[] | null, time: string[] | null, kind: string[] | null, search = true) =>
@@ -65,5 +65,6 @@ function mockFilterValues(): Record<string, { search: boolean; sort: string[] | 
     jd: f(['general', 'sales', 'price_asc', 'price_desc', 'comments'], null, null, null),
     maoyan: f(null, null, null, ['recommend'], false),
     mteam: { ...f(null, null, null, null), order: ['date', 'size', 'seeders', 'leechers', 'name'] },
+    dewu: f(['general', 'price_asc', 'price_desc'], null, null, ['recommend']),
   }
 }

@@ -17,6 +17,12 @@ const LIST_ARGV: Record<Exclude<MineTab, 'folders' | 'series'>, [string, string]
   reposts: ['user', 'reposts'],
   history: ['history', 'list'],
 }
+/** 没有对应命令的平台按自己的扩展命令映射：得物没有 item list，作品页是 post list（AGENTS.md 4.7） */
+const LIST_ARGV_BY_PLATFORM: Record<string, Partial<Record<Exclude<MineTab, 'folders' | 'series'>, [string, string]>>> = {
+  dewu: { works: ['post', 'list'] },
+}
+const listArgv = (platform: string, tab: Exclude<MineTab, 'folders' | 'series'>): [string, string] =>
+  LIST_ARGV_BY_PLATFORM[platform]?.[tab] ?? LIST_ARGV[tab]
 /** 收藏夹、合集：列表和内容两条命令 */
 const NESTED: Record<'folders' | 'series', string> = { folders: 'folder', series: 'series' }
 export const isNested = (tab: MineTab): tab is 'folders' | 'series' => tab === 'folders' || tab === 'series'
@@ -36,7 +42,7 @@ export async function listMine(platform: string, tab: Exclude<MineTab, 'folders'
     await wait(550)
     return mockMineItems(platform, tab, null, Number(o.cursor ?? 0), o.limit)
   }
-  const argv = [platform, ...LIST_ARGV[tab]]
+  const argv = [platform, ...listArgv(platform, tab)]
   if (o.account) argv.push('-a', o.account)
   argv.push('--limit', String(o.limit))
   if (o.cursor) argv.push('--cursor', o.cursor)
@@ -69,7 +75,7 @@ export async function listFolderItems(platform: string, tab: 'folders' | 'series
 
 /** 当前标签的命令（复制等价命令，AGENTS.md 7.9）：收藏夹、合集没选中时是列表命令 */
 export function mineArgv(platform: string, tab: MineTab, sub: string | null, account: string | null, limit: number): string[] {
-  const argv = isNested(tab) ? (sub ? [platform, NESTED[tab], 'items', sub] : [platform, NESTED[tab], 'list']) : [platform, ...LIST_ARGV[tab]]
+  const argv = isNested(tab) ? (sub ? [platform, NESTED[tab], 'items', sub] : [platform, NESTED[tab], 'list']) : [platform, ...listArgv(platform, tab)]
   if (account) argv.push('-a', account)
   if (!isNested(tab) || sub) argv.push('--limit', String(limit))
   return argv
