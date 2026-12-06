@@ -266,3 +266,18 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
     客户端本地无法新建这个绑定（auth mint 的 uuid 没有对应注册态）。
     同日 default 设备被 403「设备环境异常」拉黑（连发探测所致，静置自愈），
     403 优先级高于签名校验。
+
+  sz_sk 主机铸造（2026-12-06 定案，unidbg 驱动 tag 287/298 路线）:
+    按边界定案不可达，auth mint 维持铸造工厂例外（AGENTS 5.11）。两条独立判死依据：
+    ① GmpTransplant 是「单轨迹重放机」而非通用 VM——305/532/595 能跑靠的是设备 frida
+    抓的逐 pc w9 真值表（每个 tag 一张），287/298 没有表且补表须起模拟器+frida；
+    实测 IL(287)→null、IV(298)→GetDoubleArrayRegion(null) 异常，JNI 层参数注入正确，
+    卡在 [fix10] 把方法索引硬编码 0x20d（=305），任何 tag 都在跑 305 程序。
+    ② bootstrap 封印 = ECB 固定密钥（三轮密文重复块值与位置完全相同、跨轮同位同密文
+    18 块 ⇒ 密钥静态且与前缀无关）；无密钥造不出含新 ifaid 的块，已知密文只是设备
+    常量块的码本；原样重放只返回同一 SK。叠加 bssm（改 1 字节 → SK 变、stoken/sm 空）
+    绑系统级稳定 id，主机无合法值可填。
+    本轮 dav.dewu.com 0 发、发码 0 发。证据链与可复现工具：
+    /Users/ytc/Desktop/rea-work/dewu/UNIDBG.md「M-MINT 主机铸造」节、dewu/host-mint/。
+    后续判断某 tag 能否在 GmpTransplant 上驱动：先查 extract/ 有无该 tag 的 w9/order
+    真值表，没有即不可驱动。
