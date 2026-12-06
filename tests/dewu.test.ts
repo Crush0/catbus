@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { readCredential } from '../src/core/auth-store.js'
+import { readCredential, writeCredential } from '../src/core/auth-store.js'
 import { fakeResponse, mockSender, type PreparedRequest } from '../src/core/http.js'
 import * as rand from '../src/core/rand.js'
 import { parseQsl } from '../src/core/py.js'
@@ -1072,6 +1072,77 @@ describe('dewu 命令（app 端）', () => {
       await cli('dewu', 'auth', 'import', file)
       const out = await cli('dewu', 'auth', 'logout')
       expect(out.code).toBe(0)
+      expect(await readCredential('dewu', 'app', 'default').catch(() => null)).toBeNull()
+    })
+  })
+
+  describe('auth rotate：轮换设备（mint 全新身份替换当前账号设备材料，登录态清空）', () => {
+    /** 假铸造脚本：写产物 JSON（新 uuid/sz_sk + 游客 JWT），打印 [saved] 路径。 */
+    const mintScript = (newUuid: string) => {
+      const dir = mkdtempSync(join(tmpdir(), 'dewu-mint-'))
+      const script = join(dir, 'mint.py')
+      const identity = {
+        spoofed_uuid: newUuid,
+        sk: 'R'.repeat(92),
+        jwt: `Bearer ${syntheticJwt({ iss: newUuid, sub: newUuid, exp: 1827466990, isGuest: true, userId: 3000000001 })}`,
+        a16: '0123456789abcdef',
+        ks_hex: 'dd'.repeat(131),
+        blk128_hex: 'ee'.repeat(128),
+        tbl16_hex: 'ff'.repeat(16),
+        shumeiid: 'rotated-shumeiid',
+      }
+      writeFileSync(
+        script,
+        // python3 假脚本：把 identity 写进产物文件，stdout 打 [saved] 路径
+        `import json,sys\np=sys.argv[3] if len(sys.argv)>3 else ''\n` +
+          `out=${JSON.stringify(join(dir, 'minted.json'))}\njson.dump({"identity": ${JSON.stringify(identity)}}, open(out, "w"))\nprint("[saved] " + out)\n`,
+      )
+      return script
+    }
+    const NEW_UUID = 'fedcba0987654321'
+
+    it('成功路径：新设备材料整份落凭证，旧登录态（JWT/duloginToken/send_uuid）清空，设备库更新', async () => {
+      // 先 import 建账号（带登录态 + send_uuid）
+      const dir = mkdtempSync(join(tmpdir(), 'dewu-test-'))
+      writeFileSync(
+        join(dir, 's.json'),
+        sessionJson({
+          auth_token: syntheticJwt({ iss: UUID, sub: UUID, exp: Math.floor(NOW / 1000) + 30 * 86400, isGuest: false, userId: 42 }),
+          duloginToken: 'du-old-login',
+        }),
+      )
+      await cli('dewu', 'auth', 'import', join(dir, 's.json'))
+      // 写入 send_uuid（SK 借自其他设备的场景）
+      const before = (await readCredential('dewu', 'app', 'default'))!
+      before.device.send_uuid = '8b1539d32e6dc6d7'
+      await writeCredential(before)
+
+      const r = await cli('dewu', 'auth', 'rotate', NEW_UUID, '--script', mintScript(NEW_UUID))
+      expect(r.code).toBe(0)
+      expect(r.env.data).toMatchObject({ account: 'default', method: 'import' })
+      const saved = (await readCredential('dewu', 'app', 'default'))!
+      // 新设备材料
+      expect(saved.device.uuid).toBe(NEW_UUID)
+      expect(saved.device.sk).toBe('R'.repeat(92))
+      expect(saved.device.ks_hex).toBe('dd'.repeat(131))
+      // 登录态清空：旧的 du-old-login/真 JWT 都不在；mint 产物是游客 JWT
+      expect(saved.scopes.main!.tokens.duloginToken ?? '').toBe('')
+      expect(saved.scopes.main!.tokens.auth_token).toBe(syntheticJwt({ iss: NEW_UUID, sub: NEW_UUID, exp: 1827466990, isGuest: true, userId: 3000000001 }))
+      // send_uuid 清掉（mint 注册态自洽）
+      expect(saved.device.send_uuid).toBeUndefined()
+      // 设备库更新为新身份
+      const stash = JSON.parse(readFileSync(join(process.env.CATBUS_HOME!, 'cache/dewu/app-device.json'), 'utf8'))
+      expect(stash.device.uuid).toBe(NEW_UUID)
+    })
+
+    it('USAGE：脚本缺失 / uuid 格式不对，不落盘', async () => {
+      const r = await cli('dewu', 'auth', 'rotate', '--script', '/nonexistent/mint.py')
+      expect(r.code).toBe(2)
+      expect(r.env.error).toMatchObject({ code: 'USAGE' })
+      const bad = await cli('dewu', 'auth', 'rotate', 'NOPE', '--script', '/nonexistent/mint.py')
+      expect(bad.code).toBe(2)
+      expect(bad.env.error.message).toContain('uuid')
+      // 失败不改凭证
       expect(await readCredential('dewu', 'app', 'default').catch(() => null)).toBeNull()
     })
   })

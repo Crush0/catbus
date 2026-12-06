@@ -37,9 +37,9 @@ import {
   wantEntries,
   wantItem,
 } from './normalize.js'
-import { authImport, authLogin, authMint, authStatus, jwtPayload } from './profile.js'
+import { authImport, authLogin, authMint, authRotate, authStatus, jwtPayload } from './profile.js'
 
-export { authImport, authLogin, authMint, authStatus }
+export { authImport, authLogin, authMint, authRotate, authStatus }
 
 /** 每页条数（--limit 缺省 20）；分页 cursor 是上一页的 lastId。 */
 const PAGE_DEFAULT = 20

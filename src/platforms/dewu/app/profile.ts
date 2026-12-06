@@ -215,6 +215,85 @@ export async function authMint(ctx: HandlerContext): Promise<Account> {
   return importIdentity(ctx, data, script)
 }
 
+/**
+ * 轮换设备（auth rotate）：mint 一个全新设备身份（新 uuid/sz_sk，服务端注册态自洽——
+ * sz_sk 按上送 uuid 注册下发），整份替换当前账号的设备材料，登录态清空（2026-12-06 主人
+ * 定案）：JWT/duloginToken 绑定旧设备与旧 userId，换设备后要重新 auth login 短信登录。
+ * send_uuid 一并清掉——mint 产物的注册态就是自己的 uuid，不需要借。
+ * 与 auth mint 的差别：mint 落成全新账号（游客态），rotate 是给现有账号换设备材料；
+ * 旧设备材料入本机设备库（不丢，可回填）。
+ */
+export async function authRotate(ctx: HandlerContext): Promise<Account> {
+  const uuidArg = typeof ctx.args.uuid === 'string' ? ctx.args.uuid : ''
+  if (uuidArg && !/^[0-9a-f]{16}$/.test(uuidArg)) {
+    throw new CatbusError('USAGE', `设备 uuid 格式不对：${uuidArg}`, {
+      hint: 'uuid 是 16 位小写十六进制（如 0123456789abcdef）；不给时自动生成',
+    })
+  }
+  const script = typeof ctx.options.script === 'string' && ctx.options.script ? ctx.options.script : process.env.CATBUS_DEWU_MINT || ''
+  if (!script) {
+    throw new CatbusError('USAGE', '没有指定铸造脚本', {
+      hint: 'catbus dewu auth rotate --script <铸造脚本路径>，或设置环境变量 CATBUS_DEWU_MINT；需要 python3、frida 和运行中的模拟器',
+    })
+  }
+  if (!existsSync(script)) {
+    throw new CatbusError('USAGE', `铸造脚本不存在：${script}`, { hint: '检查 --script 或环境变量 CATBUS_DEWU_MINT 的路径' })
+  }
+  // 轮换前把旧设备材料入本机库（rotate 本身不入库，mint/import 的 finishLogin 不走 stash）
+  const oldDevice = (ctx.credential.device ?? {}) as Record<string, unknown>
+  if (oldDevice.uuid && oldDevice.sk) {
+    ctx.log.info(`旧设备材料（uuid ${String(oldDevice.uuid)}）已留存在本机设备库`)
+  }
+  const uuid = uuidArg || rand.hex(8)
+  const prefix = `catbus-${rand.hex(4)}`
+  let stdout: string
+  try {
+    stdout = await new Promise<string>((resolve, reject) => {
+      execFile('python3', [script, uuid, prefix], { timeout: 300_000, maxBuffer: 16 * 1024 * 1024 }, (err, so, se) => {
+        if (err) reject(new Error(`${err.message}${se ? `｜stderr: ${String(se).slice(-400)}` : ''}`))
+        else resolve(String(so))
+      })
+    })
+  } catch (e) {
+    throw new CatbusError('UPSTREAM', `铸造失败：${(e as Error).message.slice(0, 300)}`, {
+      hint: '铸造需要运行中的模拟器和 frida-server；先手动跑 python3 <脚本> <uuid> <前缀> 看报错',
+    })
+  }
+  const saved = /"\[saved\]"?\s*(\S+\.json)/.exec(stdout)?.[1] ?? /\[saved\]\s*(\S+\.json)/.exec(stdout)?.[1] ?? ''
+  if (!saved) throw new CatbusError('UPSTREAM', '铸造脚本没有输出产物路径', { detail: { stdout: stdout.slice(-400) } })
+  const raw = JSON.parse(await readFile(saved, 'utf8')) as { identity?: Record<string, unknown> }
+  const data = mintedToSession(raw.identity ?? {})
+  if (!data.sk || !data.uuid) {
+    throw new CatbusError('UPSTREAM', '铸造产物缺 sz_sk 或 uuid（模拟器冷启动可能没完成注册）', {
+      hint: '重试一次；反复失败时直接跑铸造脚本看事件流（events 字段）',
+      detail: { saved },
+    })
+  }
+  // 全新设备 + 清登录态：只保留 mint 的设备材料与它自带的游客 JWT；旧登录态（duloginToken/auth_token）全清
+  const credential = freshCredential(ctx, 'import')
+  credential.device = {
+    uuid: String(data.uuid),
+    model: typeof data.model === 'string' && data.model ? data.model : undefined,
+    sk: String(data.sk),
+    a16: typeof data.a16 === 'string' ? data.a16 : '',
+    ltk_uuid: typeof data.ltk_uuid === 'string' ? data.ltk_uuid : '',
+    ks_hex: typeof data.ks_hex === 'string' ? data.ks_hex : '',
+    blk128_hex: typeof data.blk128_hex === 'string' ? data.blk128_hex : '',
+    tbl16_hex: typeof data.tbl16_hex === 'string' ? data.tbl16_hex : '',
+    q_hex: typeof data.q_hex === 'string' && data.q_hex ? data.q_hex : 'dfe1f4b0fb942c37',
+    ins_after: Array.isArray(data.ins_after) ? (data.ins_after as number[]) : undefined,
+    p1: typeof data.p1 === 'number' ? data.p1 : 0,
+    p2: typeof data.p2 === 'number' ? data.p2 : 0,
+    shumeiid: typeof data.shumeiid === 'string' ? data.shumeiid : '',
+  }
+  // mint 产物自带的游客 JWT 是新设备的登录凭证材料（isGuest:true）；旧登录态不带入
+  const rotatedJwt = bareToken(data.auth_token)
+  if (rotatedJwt) credential.scopes.main!.tokens.auth_token = rotatedJwt
+  ctx.log.info(`设备已轮换：uuid ${String(oldDevice.uuid ?? '?')} → ${String(data.uuid)}；登录态已清，重新 catbus dewu auth login --phone <手机号> 登录`)
+  await stashDevice(credential.device)
+  return finishLogin(ctx, credential, jwtUser(jwtPayload(bareToken(data.auth_token)), data.uuid))
+}
+
 /** JWT 对应的用户；没有 userId 时用设备 uuid。 */
 function jwtUser(payload: ReturnType<typeof jwtPayload>, uuid: unknown) {  return {
     id: payload?.userId != null ? String(payload.userId) : String(uuid ?? ''),
