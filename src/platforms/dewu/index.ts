@@ -62,12 +62,12 @@ export default definePlatform({
         'item get': impl('full', 'itemGet', {
           summary: '商品详情',
           auth: 'optional',
-          note: 'detailV5 接口服务端强校验超出纯算签名（纯 Node 必 460），走本机签名桥代发（AGENTS 5.12）：配 CATBUS_DEWU_BRIDGE / dewu.bridge_url（默认 http://127.0.0.1:8765，只允许回环），缺桥报 USAGE。参数接受商品 id（spuId）或商品页链接',
+          note: '纯 Node（2026-12-05 无设备实测：POST body 预填 loginToken + 头 cookieToken=duloginToken，见 AGENTS 5.12）。参数接受商品 id（spuId）或商品页链接',
         }),
         'item search': impl('full', 'itemSearch', {
           summary: '搜索商品',
           paged: true,
-          note: 'entry/search/list 走本机签名桥代发（同 item get）。筛选贴合 App：品牌（id 或名称，名称按筛选面板解析）、尺码、价格区间（元）、服务、分类（frontCategoryId）；销量 / 新品等其余排序接口语义未实测，未暴露。筛选取值见 item categories',
+          note: '纯 Node（同 item get 的无设备形态）。筛选贴合 App：品牌（id 或名称，名称按筛选面板解析）、尺码、价格区间（元）、服务、分类（frontCategoryId）；销量 / 新品等其余排序接口语义未实测，未暴露。筛选取值见 item categories',
           options: {
             sort: filter.sort('general', 'price_asc', 'price_desc'),
             category: CATEGORY,
@@ -81,14 +81,14 @@ export default definePlatform({
         'item categories': impl('full', 'itemCategories', {
           summary: '搜索筛选面板（品牌 / 尺码 / 服务 / 价格区间 / 分类）',
           args: [{ name: 'keyword', optional: true, summary: '搜索词（面板随关键词变化，空时只有价格区间）' }],
-          note: 'entry/search/screen 走桥代发。输出 Category[]：id 是筛选取值（--brand / --size / --service / --category / 价格区间的 value），parent_id 是面板（brandId / property / service / price / frontCategoryId）；cpv 组（季节 / 主色等属性筛选）取值是平台内部属性 id，不复用为命令取值，不输出',
+          note: '纯 Node（同 item get）。输出 Category[]：id 是筛选取值（--brand / --size / --service / --category / 价格区间的 value），parent_id 是面板（brandId / property / service / price / frontCategoryId）；cpv 组（季节 / 主色等属性筛选）取值是平台内部属性 id，不复用为命令取值，不输出',
         }),
         'item related': impl('full', 'itemRelated', {
           summary: '相似商品 / 同款推荐',
           args: [{ name: 'item', summary: '商品 id（spuId）或商品页链接' }],
           output: 'Item[]',
           auth: 'optional',
-          note: 'similar-spu-list 走桥代发（同 item get）；商品详情页底部「相似商品推荐」',
+          note: '纯 Node（同 item get）；商品详情页底部「相似商品推荐」',
         }),
         'user followers': impl('full', 'userFollowers', {
           summary: '用户的粉丝列表',
@@ -100,18 +100,18 @@ export default definePlatform({
         }),
         'keyword suggest': impl('full', 'keywordSuggest', {
           summary: '搜索联想词',
-          note: 'lexicon v2/suggestion 走桥代发（AGENTS 5.12）；联想词没有热度数据，heat 为 null',
+          note: '纯 Node（2026-12-05 无设备实测）；联想词没有热度数据，heat 为 null',
         }),
         'keyword hot': impl('full', 'keywordHot', {
           summary: '热搜词（得物热榜）',
-          note: 'lexicon v1/rank_words 走桥代发（AGENTS 5.12）；App 搜索页的热榜，heat 为 null',
+          note: '纯 Node（identity GET：canonical 的 loginToken 用真实 duloginToken、不发 dhw/ltk，2026-12-05 无设备实测）；App 搜索页的热榜，heat 为 null',
         }),
         'item media': 'none',
         'item download': 'none',
         'user get': impl('full', 'userGet', {
           summary: '用户资料（me 或指定用户）',
           auth: 'required',
-          note: 'me（或自己的 userId）走桥代发 user-index；其他用户走 sns-user-biz profile-visit（纯 Node，实测无风控），参数接受 userId 或用户主页链接。身份接口要求活会话风控头族 sks/skc/skt/adi/stoken（SZStone native 现算、每请求变、绑活会话，纯 Node 发不出、抓回重放也 460）——改由本机签名桥在模拟器 App 内代发（AGENTS 5.12）：配 CATBUS_DEWU_BRIDGE / dewu.bridge_url（默认 http://127.0.0.1:8765，只允许回环），缺桥报 USAGE、带桥但身份被打热报 RISK_CONTROL。桥是本机逆向依赖（python3 + frida + 模拟器），CI 不可用；风控头只在 App 内、不落 catbus',
+          note: 'me（或自己的 userId）走 POST user-index（纯 Node 2026-12-05 无设备实测：POST body 预填 loginToken + 头 cookieToken=duloginToken，见 AGENTS 5.12）；其他用户走 sns-user-biz profile-visit（纯 Node，实测无风控），参数接受 userId 或用户主页链接。风控头族 sks/skc/skt/adi/stoken 经二分实验证明这些接口不校验（证据链在 UPSTREAM）',
         }),
         'post get': impl('full', 'postGet', {
           summary: '帖子详情（社区内容：晒物 / 鉴别 / 评测等）',
@@ -142,7 +142,7 @@ export default definePlatform({
           options: { product: PRODUCT },
           auth: 'optional',
           paged: true,
-          note: '参数是帖子 id 或帖子链接 → 帖子评论（sns-itr content-reply-list，纯 Node）；参数是商品 id 或链接 → 商品评价（sns-rec dp/content/folded-list，纯 Node，App「评价」页签）；省略参数 → 我的评论（sns-rec uhomepage/replies，走桥，同 user-index 的身份族）。纯 ID 默认按帖子处理，加 --product 按商品处理（AGENTS 4.8）。楼中楼在 child.replyList 里预览，楼中楼翻页未接；我的评论的条目形状没有非空样本（测试账号无评论），归一化按回复/帖子两形状防御解析',
+          note: '参数是帖子 id 或帖子链接 → 帖子评论（sns-itr content-reply-list，纯 Node）；参数是商品 id 或链接 → 商品评价（sns-rec dp/content/folded-list，纯 Node，App「评价」页签）；省略参数 → 我的评论（sns-rec uhomepage/replies，identity GET 纯 Node，2026-12-05 无设备实测）。纯 ID 默认按帖子处理，加 --product 按商品处理（AGENTS 4.8）。楼中楼在 child.replyList 里预览，楼中楼翻页未接；我的评论的条目形状没有非空样本（测试账号无评论），归一化按回复/帖子两形状防御解析',
         }),
         'user likes': impl('full', 'userLikes', {
           summary: '用户赞过的帖子',
@@ -160,11 +160,11 @@ export default definePlatform({
           output: 'Item[]',
           auth: 'required',
           paged: true,
-          note: 'favorite/merge favorite/list 走本机签名桥代发（api/v1/app 族，纯 Node 460，AGENTS 5.12）。响应一次取全、无翻页游标；条目按收藏时间倒序',
+          note: '纯 Node（2026-12-05 无设备实测：同 item get 的无设备形态）。响应一次取全、无翻页游标；条目按收藏时间倒序',
         }),
         'history list': impl('full', 'historyList', {
           summary: '浏览足迹（商品）',
-          note: 'sns-footmarks trace/spu-list 走本机签名桥代发：虽然挂在 sns 前缀下，实测纯 Node 报「游客请登录」（登录私有数据绑活会话身份，同 user-index 的身份族）。游标 data.lastId（rowKey，实测第二页 0 条、lastId null 即结束）。App「我的足迹」的商品页签；内容 / 活动页签未接',
+          note: '纯 Node（2026-12-05 无设备实测：POST body 预填 loginToken，同 user-index）。游标 data.lastId（rowKey，实测第二页 0 条、lastId null 即结束）。App「我的足迹」的商品页签；内容 / 活动页签未接',
         }),
       },
     },

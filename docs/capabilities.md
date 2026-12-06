@@ -62,7 +62,7 @@
 - jd `user get`：只支持 me
 - youtube `user get`：<user> 为频道 ID（UC…）、@handle 或频道链接
 - mteam `user get`：只支持 me；PT 上传量、下载量等账号字段可用 --raw 查看
-- dewu `user get`：me（或自己的 userId）走桥代发 user-index；其他用户走 sns-user-biz profile-visit（纯 Node，实测无风控），参数接受 userId 或用户主页链接。身份接口要求活会话风控头族 sks/skc/skt/adi/stoken（SZStone native 现算、每请求变、绑活会话，纯 Node 发不出、抓回重放也 460）——改由本机签名桥在模拟器 App 内代发（AGENTS 5.12）：配 CATBUS_DEWU_BRIDGE / dewu.bridge_url（默认 http://127.0.0.1:8765，只允许回环），缺桥报 USAGE、带桥但身份被打热报 RISK_CONTROL。桥是本机逆向依赖（python3 + frida + 模拟器），CI 不可用；风控头只在 App 内、不落 catbus
+- dewu `user get`：me（或自己的 userId）走 POST user-index（纯 Node 2026-12-05 无设备实测：POST body 预填 loginToken + 头 cookieToken=duloginToken，见 AGENTS 5.12）；其他用户走 sns-user-biz profile-visit（纯 Node，实测无风控），参数接受 userId 或用户主页链接。风控头族 sks/skc/skt/adi/stoken 经二分实验证明这些接口不校验（证据链在 UPSTREAM）
 - youtube `user items`：频道「视频」tab，不含 Shorts 和直播
 - kuaishou `user likes`：只支持 me
 - youtube `user likes`：只能看自己的（me），即「已点赞的视频」播放列表
@@ -106,14 +106,14 @@
 | item categories | — | — | — | ✓ | — | — | ○ | — | — | — | — | — | — | — | ✓ | — | ✓ |
 
 - maoyan `item get`：场次时间、场馆、票价档、售卖状态写在 text 里；--tickets 需要登录
-- dewu `item get`：detailV5 接口服务端强校验超出纯算签名（纯 Node 必 460），走本机签名桥代发（AGENTS 5.12）：配 CATBUS_DEWU_BRIDGE / dewu.bridge_url（默认 http://127.0.0.1:8765，只允许回环），缺桥报 USAGE。参数接受商品 id（spuId）或商品页链接
+- dewu `item get`：纯 Node（2026-12-05 无设备实测：POST body 预填 loginToken + 头 cookieToken=duloginToken，见 AGENTS 5.12）。参数接受商品 id（spuId）或商品页链接
 - douyin `item search`：--type video 走视频频道搜索，其余走综合频道；--type image 只要图文
 - kuaishou `item search`：没有筛选（--sort / --type / --time），只按关键词搜
 - weibo `item search`：主站 s.weibo.com 综合搜索，登录态下可翻页（cursor 即页码）
 - x `item search`：--type video / image 走媒体搜索，按类型过滤，不能和 --sort latest 一起用
-- dewu `item search`：entry/search/list 走本机签名桥代发（同 item get）。筛选贴合 App：品牌（id 或名称，名称按筛选面板解析）、尺码、价格区间（元）、服务、分类（frontCategoryId）；销量 / 新品等其余排序接口语义未实测，未暴露。筛选取值见 item categories
+- dewu `item search`：纯 Node（同 item get 的无设备形态）。筛选贴合 App：品牌（id 或名称，名称按筛选面板解析）、尺码、价格区间（元）、服务、分类（frontCategoryId）；销量 / 新品等其余排序接口语义未实测，未暴露。筛选取值见 item categories
 - jd `item related`：用第一个相关搜索词的搜索结果
-- dewu `item related`：similar-spu-list 走桥代发（同 item get）；商品详情页底部「相似商品推荐」
+- dewu `item related`：纯 Node（同 item get）；商品详情页底部「相似商品推荐」
 - douyin `item list`：取发布页的作品预览（work_list）；定时未发布的作品 status 为 draft
 - youtube `item list`：自己频道上传的视频，数据来自 YouTube Studio
 - tiktok `item media`：媒体地址取自视频详情（video.playAddr，图文取 imagePost），上游没有单独的解析接口
@@ -129,7 +129,7 @@
 - youtube `item publish`：走 YouTube Studio：分段上传，建视频要求 BotGuard 校验，需要本地 Chromium（见 AGENTS 5.7）。账号要先开频道；--schedule 先建成私享，到点转公开。视频上传已真机验证。--cover 要求频道已开通自定义缩略图（手机验证），没开通时上传前报错
 - bilibili `item delete`：需要人机验证（极验点选），catbus 还不能自动通过，会报 RISK_CONTROL
 - youtube `item delete`：只能删自己的视频；同样需要本地 Chromium（BotGuard 校验）
-- dewu `item categories`：entry/search/screen 走桥代发。输出 Category[]：id 是筛选取值（--brand / --size / --service / --category / 价格区间的 value），parent_id 是面板（brandId / property / service / price / frontCategoryId）；cpv 组（季节 / 主色等属性筛选）取值是平台内部属性 id，不复用为命令取值，不输出
+- dewu `item categories`：纯 Node（同 item get）。输出 Category[]：id 是筛选取值（--brand / --size / --service / --category / 价格区间的 value），parent_id 是面板（brandId / property / service / price / frontCategoryId）；cpv 组（季节 / 主色等属性筛选）取值是平台内部属性 id，不复用为命令取值，不输出
 - `item get --area`：jd
 - `item get --tickets`：maoyan
 - `item search --sort` 取值：xhs general / latest / popular / comments / collects；douyin general / popular / latest；bilibili general / views / latest / collects；jd general / sales / price_asc / price_desc / comments；x general / latest；youtube general / popular；dewu general / price_asc / price_desc
@@ -207,7 +207,7 @@
 - kuaishou `comment list`：--product 规划中
 - weibo `comment list`：只有一级评论
 - jd `comment list`：只有第一页；--limit N 在一次请求里取 N 条
-- dewu `comment list`：参数是帖子 id 或帖子链接 → 帖子评论（sns-itr content-reply-list，纯 Node）；参数是商品 id 或链接 → 商品评价（sns-rec dp/content/folded-list，纯 Node，App「评价」页签）；省略参数 → 我的评论（sns-rec uhomepage/replies，走桥，同 user-index 的身份族）。纯 ID 默认按帖子处理，加 --product 按商品处理（AGENTS 4.8）。楼中楼在 child.replyList 里预览，楼中楼翻页未接；我的评论的条目形状没有非空样本（测试账号无评论），归一化按回复/帖子两形状防御解析
+- dewu `comment list`：参数是帖子 id 或帖子链接 → 帖子评论（sns-itr content-reply-list，纯 Node）；参数是商品 id 或链接 → 商品评价（sns-rec dp/content/folded-list，纯 Node，App「评价」页签）；省略参数 → 我的评论（sns-rec uhomepage/replies，identity GET 纯 Node，2026-12-05 无设备实测）。纯 ID 默认按帖子处理，加 --product 按商品处理（AGENTS 4.8）。楼中楼在 child.replyList 里预览，楼中楼翻页未接；我的评论的条目形状没有非空样本（测试账号无评论），归一化按回复/帖子两形状防御解析
 - bilibili `comment replies`：非上游：楼中楼及动态详情接口，没有对拍；支持视频、专栏、图文动态根评论下的可见回复，纯文字和转发动态的楼中楼尚未验证，不支持
 - kuaishou `comment replies`：上游的二级评论接口只核对过一组抓包参数，其余评论的结果没有经过上游核对
 - youtube `comment replies`：<comment> 为根评论 ID；YouTube 的回复只有一层
@@ -237,12 +237,12 @@
 - youtube `feed list`：首页推荐与订阅流；游客态首页为空，所以需要登录
 - maoyan `feed list`：一次返回该城市的全部热门演出，没有分页；--category 在本地筛选
 - dewu `feed list`：对应 App 首页 ice/shopping；商品条目字段映射保守（响应形状无对拍真值），精确字段用 --raw；商品流有 IP 风控，可能返回 460
-- dewu `keyword suggest`：lexicon v2/suggestion 走桥代发（AGENTS 5.12）；联想词没有热度数据，heat 为 null
+- dewu `keyword suggest`：纯 Node（2026-12-05 无设备实测）；联想词没有热度数据，heat 为 null
 - douyin `keyword hot`：非上游：上游没有热搜接口，请求按网页端热榜页补的（aweme/v1/web/hot/search/list），没有对拍；不含置顶词和实时上升热点
 - bilibili `keyword hot`：非上游：上游没有热搜接口，请求按网页端搜索框补的（x/web-interface/wbi/search/square），没有对拍；最多 50 条，不含置顶词
 - kuaishou `keyword hot`：非上游：上游没有热榜接口，请求按旧版网页端首页补的（GraphQL visionHotRank），没有对拍；新版网页端已不展示热榜，接口随时可能下线；不含置顶词
 - weibo `keyword hot`：非上游：上游没有热搜接口，请求按网页端热搜榜补的（weibo.com/ajax/side/hotSearch），没有对拍；去掉广告位，不含置顶词
-- dewu `keyword hot`：lexicon v1/rank_words 走桥代发（AGENTS 5.12）；App 搜索页的热榜，heat 为 null
+- dewu `keyword hot`：纯 Node（identity GET：canonical 的 loginToken 用真实 duloginToken、不发 dhw/ltk，2026-12-05 无设备实测）；App 搜索页的热榜，heat 为 null
 - `feed list --kind` 取值：xhs recommend；douyin recommend / hot / following；tiktok recommend / following；bilibili recommend / hot / following；kuaishou recommend / following；weibo recommend / following；xianyu recommend；taobao recommend；jd recommend；x recommend / following；youtube recommend / following；maoyan recommend；dewu recommend
 - `feed list --category`：xhs、maoyan、mteam
 - `feed list --city`：maoyan
@@ -307,7 +307,7 @@
 - bilibili `series list`：非上游：创作中心合集管理接口（x2/creative/web/seasons），只能列自己的合集
 - youtube `series list`：频道公开的播放列表；me 为自己的全部播放列表（需要登录）
 - youtube `series items`：<series> 为播放列表 ID（PL…）或带 list= 的链接
-- dewu `history list`：sns-footmarks trace/spu-list 走本机签名桥代发：虽然挂在 sns 前缀下，实测纯 Node 报「游客请登录」（登录私有数据绑活会话身份，同 user-index 的身份族）。游标 data.lastId（rowKey，实测第二页 0 条、lastId null 即结束）。App「我的足迹」的商品页签；内容 / 活动页签未接
+- dewu `history list`：纯 Node（2026-12-05 无设备实测：POST body 预填 loginToken，同 user-index）。游标 data.lastId（rowKey，实测第二页 0 条、lastId null 即结束）。App「我的足迹」的商品页签；内容 / 活动页签未接
 - tiktok `poi search`：在推荐地点里按关键词筛选
 - maoyan `poi search`：只搜演出城市（内置城市表），id 即 feed list --city 的取值
 - `folder create --visibility` 取值：tiktok public / private

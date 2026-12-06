@@ -6,7 +6,6 @@ import type { Category, Comment, Item, Keyword, User } from '../../../core/schem
 import type { Page } from '../../../core/registry.js'
 import { DewuClient } from './client.js'
 import * as api from './api.js'
-import { bridgeIdentityRequest } from './bridge.js'
 import {
   feedEntries,
   feedListEntries,
@@ -143,12 +142,14 @@ export function parseUserId(arg: string): string | null {
   }
 }
 
-// ------------------------------------------------------------ 商品搜索 / 详情（风控接口，走本机签名桥）
+// ------------------------------------------------------------ 商品搜索 / 详情（identity 族，2026-12-05 起纯 Node）
 
 /**
  * 商品搜索（POST /api/v1/app/search/entry/search/list，App wire 2026-12-04）。
- * 服务端对它强校验超出纯算签名（纯 Node 必 460），走本机签名桥代发（AGENTS 5.12）。
- * 游标：请求 page 从 0 起，响应 page 从 1 起 —— cursor 里存 {p,l}（下一次的 page 与 lastId）。
+/**
+ * 商品搜索（POST /api/v1/app/search/entry/search/list）。
+ * 2026-12-05 无设备实测：纯 Node 可通（body 预填 loginToken + 头 cookieToken=duloginToken），
+ * 不再走签名桥。游标：请求 page 从 0 起，响应 page 从 1 起 —— cursor 里存 {p,l}。
  */
 export async function itemSearch(ctx: HandlerContext): Promise<{ data: Item[]; page: Page }> {
   const kw = String(ctx.args.keyword ?? '').trim()
@@ -203,7 +204,7 @@ export async function itemSearch(ctx: HandlerContext): Promise<{ data: Item[]; p
       filterData['brandId'] = brand
     } else {
       // 名称：查筛选面板（热门品牌随关键词变化）；查不到就报用法错误
-      const screen = await bridgeScreen(ctx, kw)
+      const screen = await screenViews(ctx, kw)
       const hit = screen
         .flatMap((v) => (v.key === 'brandId' && Array.isArray(v.entries) ? v.entries : []))
         .find((e: Record<string, unknown>) => String(e.name ?? '').toLowerCase() === brand.toLowerCase())
@@ -246,7 +247,8 @@ export async function itemSearch(ctx: HandlerContext): Promise<{ data: Item[]; p
     filterData['frontCategoryId'] = category
   }
   if (Object.keys(filterData).length) body['filterData'] = filterData
-  const resp = await bridgeIdentityRequest(ctx, { path: '/api/v1/app/search/entry/search/list', body })
+  const client = new DewuClient(ctx)
+  const resp = await api.entrySearchList(client, body)
   const { nextCursor } = searchPageInfo(resp)
   const items = searchEntries(resp).map((e) => searchGoodsItem(e, e))
   const hasMore = nextCursor != null && items.length > 0
@@ -254,11 +256,9 @@ export async function itemSearch(ctx: HandlerContext): Promise<{ data: Item[]; p
 }
 
 /** 筛选面板（entry/search/screen）。品牌按名称筛选时查它；item categories 也用它。 */
-async function bridgeScreen(ctx: HandlerContext, title: string): Promise<Record<string, unknown>[]> {
-  const resp = await bridgeIdentityRequest(ctx, {
-    path: '/api/v1/app/search/entry/search/screen',
-    body: { title, scene: 'trans_product', initFilter: {} },
-  })
+async function screenViews(ctx: HandlerContext, title: string): Promise<Record<string, unknown>[]> {
+  const client = new DewuClient(ctx)
+  const resp = await api.entrySearchScreen(client, title)
   const views = resp?.data?.screenViews
   return Array.isArray(views) ? views : []
 }
@@ -266,7 +266,7 @@ async function bridgeScreen(ctx: HandlerContext, title: string): Promise<Record<
 /** 筛选面板 → Category[]（id 是筛选取值，parent_id 是面板 key；发售后加进价格面板）。 */
 export async function itemCategories(ctx: HandlerContext): Promise<Category[]> {
   const kw = String(ctx.args.keyword ?? '').trim()
-  const views = await bridgeScreen(ctx, kw)
+  const views = await screenViews(ctx, kw)
   const out: Category[] = []
   for (const v of views) {
     const key = typeof v.key === 'string' ? v.key : ''
@@ -285,7 +285,7 @@ export async function itemCategories(ctx: HandlerContext): Promise<Category[]> {
   return out
 }
 
-/** 商品详情（POST /api/v1/app/index/ice/flow/product/detailV5，风控接口走桥）。 */
+/** 商品详情（POST /api/v1/app/index/ice/flow/product/detailV5，纯 Node，2026-12-05 无设备实测）。 */
 export async function itemGet(ctx: HandlerContext): Promise<Item> {
   const id = parseGoodsId(String(ctx.args.item ?? ''))
   if (!id) {
@@ -293,10 +293,8 @@ export async function itemGet(ctx: HandlerContext): Promise<Item> {
       hint: '商品 id（如 105118456）或 https://www.dewu.com/router/goods/Index?productId=<id>；帖子详情用 catbus dewu post get',
     })
   }
-  const r = await bridgeIdentityRequest(ctx, {
-    path: '/api/v1/app/index/ice/flow/product/detailV5',
-    body: { spuId: NUMERIC_RE.test(id) ? Number(id) : id },
-  })
+  const client = new DewuClient(ctx)
+  const r = await api.detailV5(client, id)
   return goodsDetailItem(r)
 }
 
@@ -347,15 +345,10 @@ export async function commentList(ctx: HandlerContext): Promise<{ data: Comment[
         hint: 'catbus dewu auth login（或 auth import）',
       })
     }
-    const r = await bridgeIdentityRequest(ctx, {
-      path: '/sns-rec/v1/uhomepage/replies',
-      method: 'GET',
-      query: [
-        ['userId', self],
-        ['lastId', typeof ctx.cursor === 'string' ? ctx.cursor : ''],
-        ['limit', limit],
-        ['type', 0],
-      ],
+    const client = new DewuClient(ctx)
+    const r = await api.uhomepageReplies(client, self, {
+      limit,
+      lastId: typeof ctx.cursor === 'string' ? ctx.cursor : '',
     })
     const comments = myReplyEntries(r).map((e) => myReplyToComment(e, self, e))
     const { nextCursor } = myReplyPageInfo(r)
@@ -397,14 +390,15 @@ export async function commentList(ctx: HandlerContext): Promise<{ data: Comment[
 }
 
 /**
- * 用户资料（得物）。`me` 走桥代发 user-index（身份接口，AGENTS 5.12）；其他用户走
- * sns-user-biz profile-visit（纯 Node 实测 200，无风控）。
+ * 用户资料（得物）。`me` 走纯 Node user-index（identity POST，2026-12-05 无设备实测）；
+ * 其他用户走 sns-user-biz profile-visit（纯 Node 实测 200，无风控）。
  */
 export async function userGet(ctx: HandlerContext): Promise<User> {
   const who = String(ctx.args.user ?? 'me').trim()
   const selfId = selfUserId(ctx)
   if (who === 'me' || who === selfId) {
-    const r = await bridgeIdentityRequest(ctx, { path: '/api/v1/app/biz-aggregate/me/user-index', body: {} })
+    const client = new DewuClient(ctx)
+    const r = await api.userIndex(client)
     return userFromIndex((r?.data ?? {}) as Record<string, unknown>, selfId)
   }
   const id = parseUserId(who)
@@ -462,28 +456,31 @@ export async function userFollowers(ctx: HandlerContext): Promise<{ data: User[]
   return paged(users, nextCursor, hasMore)
 }
 
-// ------------------------------------------------------------ 搜索发现词（lexicon，走桥）
+// ------------------------------------------------------------ 搜索发现词（lexicon）
 
-/** 搜索联想（POST /api/v1/app/search/lexicon/v2/suggestion，走桥）。body 字段照 App 反编译。 */
+/** 搜索联想（POST /api/v1/app/search/lexicon/v2/suggestion，纯 Node 2026-12-05）。body 字段照 App 反编译。 */
 export async function keywordSuggest(ctx: HandlerContext): Promise<Keyword[]> {
   const kw = String(ctx.args.prefix ?? '').trim()
   if (!kw) throw new CatbusError('USAGE', '缺少输入的前缀', { hint: 'catbus dewu keyword suggest <前缀>' })
-  const r = await bridgeIdentityRequest(ctx, {
-    path: '/api/v1/app/search/lexicon/v2/suggestion',
-    body: { title: kw, contentGuideType: '0', suggestSource: 'search', searchSource: 'search', ext: {} },
-  })
+  const client = new DewuClient(ctx)
+  const r = await api.lexiconSuggestion(client, kw)
   return suggestionKeywords(r)
 }
 
-/** 热搜词（GET /api/v1/app/search/lexicon/v1/rank_words，走桥；App 搜索页的热榜）。 */
+/**
+ * 热搜词（GET /api/v1/app/search/lexicon/v1/rank_words；App 搜索页的热榜）。
+ * 纯 Node（2026-12-05 无设备实测 exp29 W1）：identity GET —— canonical 的 loginToken
+ * 用真实 duloginToken、不发 dhw/ltk（rank_words 会校验 dhw 值，纯算值被拒）。
+ */
 export async function keywordHot(ctx: HandlerContext): Promise<Keyword[]> {
-  const r = await bridgeIdentityRequest(ctx, { path: '/api/v1/app/search/lexicon/v1/rank_words', method: 'GET' })
+  const client = new DewuClient(ctx)
+  const r = await api.rankWords(client)
   return rankKeywords(r)
 }
 
-// ------------------------------------------------------------ 相似商品（similar-spu-list，走桥）
+// ------------------------------------------------------------ 相似商品（similar-spu-list）
 
-/** 相似商品 / 同款推荐（POST /api/v1/app/index/ice/similar/similar-spu-list，走桥）。 */
+/** 相似商品 / 同款推荐（POST /api/v1/app/index/ice/similar/similar-spu-list，纯 Node 2026-12-05）。 */
 export async function itemRelated(ctx: HandlerContext): Promise<{ data: Item[]; page: Page }> {
   const id = parseGoodsId(String(ctx.args.item ?? ''))
   if (!id) {
@@ -491,10 +488,8 @@ export async function itemRelated(ctx: HandlerContext): Promise<{ data: Item[]; 
       hint: '商品 id（spuId）或 https://www.dewu.com/router/goods/Index?productId=<id>',
     })
   }
-  const r = await bridgeIdentityRequest(ctx, {
-    path: '/api/v1/app/index/ice/similar/similar-spu-list',
-    body: { spuId: NUMERIC_RE.test(id) ? Number(id) : id },
-  })
+  const client = new DewuClient(ctx)
+  const r = await api.similarSpuList(client, id)
   // 响应没有翻页游标，一次取全
   return paged(similarEntries(r).map((e) => searchGoodsItem(e, e)), null, false)
 }
@@ -528,25 +523,24 @@ export async function userCollects(ctx: HandlerContext): Promise<{ data: Item[];
 }
 
 /**
- * 想要的商品（POST /api/v1/app/favorite/ice/merge/app/favorite/list，走桥——api/v1/app 族
- * 纯 Node 实测 460）。响应 data.response[] 一次取全、没有翻页游标；请求体用 App 同款最小集
- * （实测 {} 即 200）。
+ * 想要的商品（POST /api/v1/app/favorite/ice/merge/app/favorite/list，纯 Node 2026-12-05 无设备
+ * 实测）。响应 data.response[] 一次取全、没有翻页游标。
  */
 export async function wantList(ctx: HandlerContext): Promise<{ data: Item[]; page: Page }> {
-  const r = await bridgeIdentityRequest(ctx, { path: '/api/v1/app/favorite/ice/merge/app/favorite/list', body: {} })
+  const client = new DewuClient(ctx)
+  const r = await api.favoriteMergeList(client)
   const items = wantEntries(r).map((e) => wantItem(e, e))
   return paged(items, null, false)
 }
 
 /**
- * 商品足迹（POST /sns-footmarks/v1/trace/spu-list）。虽然挂在 sns 前缀下，实测纯 Node
- * （与 App 同 JWT/SK/头族对齐矩阵）仍报「游客请登录」——我的足迹是登录私有数据、绑活会话
- * 身份（同 user-index 的身份族），走本机签名桥代发。请求体 {lastId}；游标 data.lastId
- * （rowKey，2026-12-05 实测：第一页 2 条 + lastId，第二页 0 条、lastId null）。
+ * 商品足迹（POST /sns-footmarks/v1/trace/spu-list，纯 Node 2026-12-05 无设备实测）。
+ * 请求体 {lastId}；游标 data.lastId（rowKey）。
  */
 export async function historyList(ctx: HandlerContext): Promise<{ data: Item[]; page: Page }> {
   const lastId = typeof ctx.cursor === 'string' ? ctx.cursor : ''
-  const r = await bridgeIdentityRequest(ctx, { path: '/sns-footmarks/v1/trace/spu-list', body: { lastId } })
+  const client = new DewuClient(ctx)
+  const r = await api.traceSpuList(client, lastId)
   const items = footmarksEntries(r).map((e) => footmarksItem(e, e))
   const nextCursor = idOrNull((r?.data ?? {})['lastId'])
   const hasMore = nextCursor != null && items.length > 0

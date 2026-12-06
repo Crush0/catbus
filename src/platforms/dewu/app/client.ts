@@ -7,7 +7,7 @@ import type { HandlerContext } from '../../../core/registry.js'
 import { httpClient } from '../../../core/toolkit.js'
 import * as dhw from './dhw.js'
 import * as ltkmod from './ltk.js'
-import { buildCanonical, newSign, newSignFromCanonical, newSignQuery, queryCanonical, type QueryInput } from './sign.js'
+import { buildCanonical, newSign, newSignFromCanonical, newSignQuery, PLATFORM, queryCanonical, V, type QueryInput } from './sign.js'
 import { serveSliderManual, SLIDER_RETRIES, SLIDER_TIMEOUT } from './slider-manual.js'
 import { showLink, interactive } from '../../../core/login.js'
 
@@ -32,9 +32,19 @@ export const BROWSER = 'okhttp_4.12' as const
  * 得物请求客户端：纯算签名（newSign / ltk / dhw），27 项请求头按上游 headers.py 的顺序显式给出。
  * 上游：DewuApis/apis/dewu_apis.py + dewu_utils/{headers,params}.py。
  *
+ * 2026-12-05 无设备实测（不再依赖模拟器 / 签名桥，见 UPSTREAM「无设备接入」节）：
+ * - **cookieToken = duloginToken**（不是空串）：GET 类接口的登录识别读这个头（B6 二分实验），
+ *   空值报 7999「游客请登录」；
+ * - **POST JSON body 预填 loginToken**（App ad.g 包装类的 builder 语义，loginToken 参与签名
+ *   canonical）：漏了它 identity 族 POST 全部 401「签名认证失败」或 7999；
+ * - GET 的 canonical 可选「真实 loginToken」（identity GET：rank_words 严格校验，必须带真值；
+ *   由 duloginToken 头携带，不进 URL）；
+ * - 风控头 sks/skc/skt/adi/stoken 全族**不需要**：user-index / want list / history /
+ *   我的评论 / 商品搜索 / 详情 / 分类 / 相似 / 联想词全部纯 Node 200（2026-12-05 实测矩阵），
+ *   二分实验（garbage/逐项删除）证明服务端对这些接口不校验该族；唯一例外 rank_words
+ *   （keyword hot）服务端校验 App 会话的 dhw 值，纯 Node 过不了 —— 保留走桥（5.12）。
+ *
  * 风控红线（2026-11-29 线上实测，勿改）：
- * - 风控头 sks/skc/skt/adi/stoken 是活会话绑定的一次性材料，跨会话复用会让 ice/shopping
- *   等接口返回 460「请稍后重试」——**不发送、不存储**；
  * - 连发间隔 ≥1.2 秒，否则 460 抖动；
  * - code 485 = 要求滑块：交互终端自动走人工兜底（slider-manual.ts 起本地页弹浏览器，
  *   加载网页版控件 pyuntu.js，挑战自取 /captcha/call、提交 /captcha/verify，纯浏览器闭环
@@ -143,14 +153,21 @@ export class DewuClient {
     this.session = loadSession(ctx)
   }
 
-  /** 每请求动态头：timestamp / SK / X-Auth-Token / duloginToken（+ POST 的 newSign / ltk / dhw）。 */
-  private headers(method: 'GET' | 'POST', ts: string): [string, string][] {
+  /**
+   * 每请求动态头：timestamp / SK / X-Auth-Token / duloginToken（+ POST 的 newSign / ltk / dhw）。
+   * cookieToken = duloginToken（identity 族的登录识别读它；未登录为空串，与旧行为一致）。
+   */
+  private headers(method: 'GET' | 'POST', ts: string, identity = false): [string, string][] {
     const s = this.session
     const h = staticHeaders(s)
+    // staticHeaders 的 cookieToken 是空串占位，这里覆写为登录 token（GET 登录识别，2026-12-05）
+    const cookie = h.findIndex(([k]) => k === 'cookieToken')
+    if (cookie >= 0) h[cookie] = ['cookieToken', s.duloginToken]
     h.push(['timestamp', ts])
     h.push(['SK', s.sk])
     h.push(['X-Auth-Token', s.authToken ? `Bearer ${s.authToken}` : ''])
     h.push(['duloginToken', s.duloginToken])
+    if (identity) return h
     if (s.a16 && s.ks.length) {
       const l = ltkmod.ltk(ts, s.a16, s.ltkUuid, s.model)
       if (l) h.push(['ltk', l])
@@ -180,23 +197,33 @@ export class DewuClient {
   /**
    * GET：newSign 进 query 尾位，头里不带 newSign（wire 14/14 真值）。
    * canonical 的 timestamp 与请求头 timestamp 同值（同一 ts 贯穿）。
+   * identity（登录私有数据的 identity GET，如 uhomepage/replies / rank_words）：
+   * canonical 的 loginToken 用真实 duloginToken（服务端从 duloginToken 头取值校验；
+   * rank_words 严格校验这一点），且不发 ltk/dhw（rank_words 会校验 dhw 值，纯算值被拒）。
    */
-  async get(path: string, query: QueryInput = [], host = APP_HOST): Promise<any> {
+  async get(path: string, query: QueryInput = [], host = APP_HOST, opts: { identity?: boolean } = {}): Promise<any> {
     const ts = String(rand.now())
-    const canon = queryCanonical(query, ts, this.session.uuid)
+    const canon = queryCanonical(query, ts, this.session.uuid, PLATFORM, V, opts.identity ? this.session.duloginToken : undefined)
     const [sign] = newSignFromCanonical(canon)
     const pairs: [string, string][] = (Array.isArray(query) ? query : Object.entries(query)).map(([k, v]) => [k, String(v)])
     pairs.push(['newSign', sign])
-    const headers = this.headers('GET', ts)
-    const d = this.dhwFor(canon)
-    if (d) headers.push(['dhw', d])
+    const headers = this.headers('GET', ts, opts.identity === true)
+    if (!opts.identity) {
+      const d = this.dhwFor(canon)
+      if (d) headers.push(['dhw', d])
+    }
     return this.send({ method: 'GET', url: host + path, query: pairs, headers })
   }
 
-  /** POST JSON：newSign/timestamp/platform/v 注入 body（wire 标准形态），头里带 newSign。 */
+  /**
+   * POST JSON：newSign/timestamp/platform/v 注入 body（wire 标准形态），头里带 newSign。
+   * 2026-12-05 无设备实测：body 还要预填 loginToken（App ad.g 包装类 builder 的语义），
+   * 缺了它 identity 族 POST（user-index / want list / entry search 等）401「签名认证失败」。
+   */
   async postJson(path: string, body: Record<string, unknown>, host = APP_HOST): Promise<any> {
     const s = this.session
     const signed: Record<string, unknown> = { ...body }
+    if (!('loginToken' in signed)) signed['loginToken'] = s.duloginToken
     if (!('timestamp' in signed)) signed['timestamp'] = String(rand.now())
     if (!('platform' in signed)) signed['platform'] = 'android'
     if (!('v' in signed)) signed['v'] = '6.4.5'
