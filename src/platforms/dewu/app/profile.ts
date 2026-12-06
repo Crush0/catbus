@@ -260,6 +260,10 @@ export async function authLogin(ctx: HandlerContext): Promise<Account | SmsInter
   // 签名层前置校验（2026-11-30 线上实验定案）：服务端要求「注册过的 uuid + 与之绑定的
   // sz_sk」对——随机 uuid + 真实 sz_sk 也 401「签名认证失败」（uuid↔sk 绑定，5/5 稳定复现），
   // 而注册过的 uuid + sz_sk 稳定过签名层（→485 风控层）。这对材料只能从设备一次导出（auth import）。
+  // 2026-12-06 精化：绑定校验发生在发码的 canonical（newSign 的 uuid 字段）↔ SK 注册态，
+  // 不是别的头。凭证可带 device.send_uuid（SK 的注册 uuid，SK 借自其他设备时用），
+  // 发码 canonical 用它，会话材料照旧本账号 uuid（2026-12-06 expb 矩阵 + 200 终验）。
+  const sendUuid = typeof device.send_uuid === 'string' && device.send_uuid ? device.send_uuid : undefined
   if (!device.uuid || !device.sk) {
     // 登出清掉了账号凭证:从本机设备库回填(设备身份不随登出消失)
     const stashed = await loadDeviceStash()
@@ -282,7 +286,7 @@ export async function authLogin(ctx: HandlerContext): Promise<Account | SmsInter
         throw new CatbusError('USAGE', `手机号格式不对：${phone}`, { hint: 'catbus dewu auth login --phone <手机号>（11 位大陆手机号）' })
       }
       const client = new DewuClient({ ...ctx, credential })
-      await sendCaptcha(client, { mobile: phone })
+      await sendCaptcha(client, { mobile: phone, signUuid: sendUuid })
       return { phone, uuid: client.session.uuid }
     },
     verify: async (state, input) => {

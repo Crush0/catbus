@@ -238,15 +238,31 @@ export class DewuClient {
   }
 
   /**
-   * POST form（sendCaptcha 形态）：query 里带 newSign（GET 族公式，canonical 剔除 sign 字段），
-   * 头里不带 newSign、timestamp 与 canonical 同值。
+   * POST form（sendCaptcha / privacy_policy_notice 形态）：query 里带 newSign
+   * （GET 族公式，canonical 剔除 sign 字段），头里不带 newSign、timestamp 与 canonical 同值。
+   * 发码是登录期接口：不发 duloginToken 真值（2026-12-06 线上二分：带真值必 401，
+   * 与签名层判据无关——见 signUuid）。cookieToken/X-Auth-Token 不影响，照上游保留。
+   *
+   * signUuid：canonical 的 uuid 覆写（2026-12-06 晚定案）。发码的签名层判据是
+   * 「SK 头反查服务端设备注册表 ↔ canonical uuid 一致」，否则 401「签名认证失败」
+   * （与 duloginToken/cookieToken/X-Auth-Token/ltk 头全部无关，expb 四形态矩阵实证）。
+   * SK 的注册 uuid 客户端无从知道：真机导出的材料里注册 uuid = uuid；铸造/别名
+   * 身份若 SK 借自其他设备，传 send_uuid。privacy_policy_notice 等非登录 form
+   * 不受影响（不传即用 session.uuid）。
    */
-  async postForm(path: string, form: [string, Scalar][], host = APP_HOST, opts: { dhw?: boolean } = {}): Promise<any> {
+  async postForm(
+    path: string,
+    form: [string, Scalar][],
+    host = APP_HOST,
+    opts: { dhw?: boolean; signUuid?: string } = {},
+  ): Promise<any> {
     const ts = String(rand.now())
     const q = form.filter(([k]) => k !== 'sign' && k !== 'newSign')
-    const [sign] = newSignQuery(q, ts, this.session.uuid)
+    const [sign] = newSignQuery(q, ts, opts.signUuid ?? this.session.uuid)
     const url = `${host}${path}?newSign=${sign}`
     const headers = this.headers('GET', ts)
+    const du = headers.findIndex(([k]) => k === 'duloginToken')
+    if (du >= 0) headers[du] = ['duloginToken', '']
     // 上游 send_captcha 不带 dhw（privacy_policy_notice 带）
     const d = opts.dhw === false ? null : this.dhwFor(queryCanonical(q, ts, this.session.uuid))
     if (d) headers.push(['dhw', d])

@@ -188,6 +188,8 @@ export interface SendCaptchaOptions {
   typeId?: number
   riskTypeId?: number
   countryCode?: string
+  /** canonical 的 uuid 覆写：SK 的服务端注册 uuid（2026-12-06 定案，缺省 = 会话 uuid）。 */
+  signUuid?: string
 }
 
 /**
@@ -199,7 +201,7 @@ export function sendCaptcha(c: DewuClient, opts: SendCaptchaOptions): Promise<an
   const riskTypeId = String(opts.riskTypeId ?? 1)
   const countryCode = opts.countryCode ?? '86'
   const mobileParam = opts.mobileParam ?? mobileCipher(opts.mobile ?? '')
-  const sign = formSign({ typeId, riskTypeId, mobile: mobileParam, cipherParam: 'mobile', countryCode }, undefined, c.session.uuid)
+  const sign = formSign({ typeId, riskTypeId, mobile: mobileParam, cipherParam: 'mobile', countryCode }, undefined, opts.signUuid ?? c.session.uuid)
   const form: [string, Scalar][] = [
     ['msgType', opts.msgType ?? 0],
     ['typeId', typeId],
@@ -210,7 +212,7 @@ export function sendCaptcha(c: DewuClient, opts: SendCaptchaOptions): Promise<an
     ['sign', sign],
   ]
   // 照上游 send_captcha：头里不带 dhw（导入了会话材料也不带）
-  return c.postForm('/api/v1/app/user/ice/user/sendCaptcha', form, APP_HOST, { dhw: false })
+  return c.postForm('/api/v1/app/user/ice/user/sendCaptcha', form, APP_HOST, { dhw: false, signUuid: opts.signUuid })
 }
 
 /** 提交验证码登录（unionLogin）。POST JSON；userName 与 sendCaptcha 的 mobile 同一 AES 加盐公式。 */
