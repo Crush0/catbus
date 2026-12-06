@@ -240,6 +240,10 @@ export class DewuClient {
   /**
    * POST form（sendCaptcha 形态）：query 里带 newSign（GET 族公式，canonical 剔除 sign 字段），
    * 头里不带 newSign、timestamp 与 canonical 同值。
+   * 发码是登录期接口：不带 duloginToken 头（2026-12-06 线上二分：带真值必 401「签名认证失败」，
+   * 不带则过签名层到 485/200；12-04 实测能过是因为当时账号的 duloginToken 恰好为空，
+   * 12-05 起 cookieToken/duloginToken 统一填真值后没回归登录链）。cookieToken/X-Auth-Token
+   * 不影响（带不带都过签名层），照上游 request_headers 形态保留。
    */
   async postForm(path: string, form: [string, Scalar][], host = APP_HOST, opts: { dhw?: boolean } = {}): Promise<any> {
     const ts = String(rand.now())
@@ -247,6 +251,8 @@ export class DewuClient {
     const [sign] = newSignQuery(q, ts, this.session.uuid)
     const url = `${host}${path}?newSign=${sign}`
     const headers = this.headers('GET', ts)
+    const du = headers.findIndex(([k]) => k === 'duloginToken')
+    if (du >= 0) headers[du] = ['duloginToken', '']
     // 上游 send_captcha 不带 dhw（privacy_policy_notice 带）
     const d = opts.dhw === false ? null : this.dhwFor(queryCanonical(q, ts, this.session.uuid))
     if (d) headers.push(['dhw', d])

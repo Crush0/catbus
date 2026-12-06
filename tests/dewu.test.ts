@@ -922,6 +922,18 @@ describe('dewu 命令（app 端）', () => {
       expect((await saved()).method).toBe('sms')
     })
 
+    it('发码（登录期接口）头里不带 duloginToken 真值：2026-12-06 线上二分，带真值 401 签名认证失败', async () => {
+      // 账号已有登录态（duloginToken 非空）时再发起短信登录：发码请求仍要按未登录形态发
+      await importFile({ auth_token: syntheticJwt({ userId: 42, userName: '测试用户', isGuest: false, exp: Math.floor(NOW / 1000) + 365 * 86400 }), duloginToken: 'du-existing' })
+      const calls = login(jwtOf())
+      await interactiveLogin()
+      const du = header(calls[0]!, 'duloginToken')
+      // 不带该头或为空串都行（实现覆写为空串）；关键是不能是账号的真值
+      expect(du === undefined || du === '').toBe(true)
+      expect(header(calls[0]!, 'cookieToken')).toBe('du-existing')
+      expect(header(calls[0]!, 'SK')).toBeTruthy()
+    })
+
     it('JWT 的 uuid 与签名材料不同：保留材料的 uuid 并警告', async () => {
       await importFile()
       login(jwtOf({ uuid: '0000000000000001' }))

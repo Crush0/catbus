@@ -241,3 +241,15 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
   → 两账号均 460「请稍后重试」（RISK_CONTROL rate_limit）。该端点对纯 Node 形态暂未打通
   （可能绑铸造会话内部状态，或本机端点被打热未自愈）；游客 JWT 的获取维持 mint 工厂产物
   路线，4.12 的「catbus 不自己请求」结论不变。
+
+  sendCaptcha 登录链 duloginToken 头（2026-12-06 定性，WebUI 接入后首次纯 Node 回归发现）:
+    发码 POST form 的头里**不发 duloginToken 真值**——线上逐头二分（default 账号，
+    同时段对照）：duloginToken 头带真值 → 401「签名认证失败」（稳定复现）；不带
+    （cookieToken/X-Auth-Token 照带或全空）→ 过签名层到 485 滑块/200。发码是登录期
+    接口，App 实机此时还没有登录 token；上游 Python 的 login_token 缺省空串，登录期
+    传的就是空。此前能用是侥幸：12-04 实测时账号的 duloginToken 恰好为空；12-05 去设
+    备化把 headers() 统一填真值（E1 的 cookieToken 修复连带），登录链不在 14 条命令的
+    验证矩阵里，回归没暴露。修法：postForm 把 duloginToken 覆写为空串（sendCaptcha 是
+    postForm 唯一调用方，privacy_policy_notice 的 dhw 语义不受影响）。
+    403「设备环境异常」是风控层新形态（同手机号+同设备连发探测会触发，静置自愈），
+    与 401 签名层无关——排查发码问题时先分清两层。
