@@ -16,25 +16,60 @@ import { sendCaptcha, unionLogin } from './api.js'
 /**
  * 本机设备材料库:设备身份（uuid/sz_sk/会话材料/shumeiid）是机器层面的，不随账号登出消失。
  * auth import / auth mint / auth logout（core 删除凭证前）写入 cache/dewu/；auth login 预检
- * 在账号缺材料时回填 —— 登出后直接重登，不用再 import。多设备场景存最后一份（现网用法一台
- * 模拟器一个身份）。
+ * 在账号缺材料时回填 —— 登出后直接重登，不用再 import。**池**形态（2026-12-06 起）：按 uuid
+ * 去重存多套（每套都有服务端注册态：sz_sk 按各自 uuid 注册下发），auth rotate 在池内轮换
+ * ——纯 Node 造不出新注册态（封印算法未闭合，UPSTREAM「sz_sk 下发通道」节），轮换的来源
+ * 只能是已注册材料的集合。旧单份 app-device.json 首次读时自动迁入池。
  */
 const DEVICE_STORE_FILE = () => join(cacheDir('dewu'), 'app-device.json')
+const DEVICE_POOL_FILE = () => join(cacheDir('dewu'), 'app-device-pool.json')
 
-export async function stashDevice(device: Record<string, unknown>): Promise<void> {
-  if (!device.uuid || !device.sk) return
-  await writeFileAtomic(DEVICE_STORE_FILE(), JSON.stringify({ saved_at: isoNow(), device }, null, 2) + '\n')
+/** 单套设备材料的池内记录：材料本体 + 入池时间。 */
+interface DeviceEntry {
+  saved_at: string
+  device: Record<string, unknown>
 }
 
-async function loadDeviceStash(): Promise<Record<string, unknown> | null> {
-  const text = await readTextIfExists(DEVICE_STORE_FILE())
-  if (!text) return null
-  try {
-    const parsed = JSON.parse(text) as { device?: Record<string, unknown> }
-    return parsed.device?.uuid && parsed.device?.sk ? parsed.device : null
-  } catch {
-    return null
+const hasUuidSk = (d: Record<string, unknown> | undefined): d is Record<string, unknown> =>
+  !!d && typeof d.uuid === 'string' && !!d.uuid && typeof d.sk === 'string' && !!d.sk
+
+async function readPool(): Promise<DeviceEntry[]> {
+  const text = await readTextIfExists(DEVICE_POOL_FILE())
+  if (text) {
+    try {
+      const parsed = JSON.parse(text) as { devices?: DeviceEntry[] }
+      return Array.isArray(parsed.devices) ? parsed.devices.filter((e) => hasUuidSk(e.device)) : []
+    } catch {
+      // 池文件损坏视为空，不阻塞轮换/回填
+    }
   }
+  // 兼容：旧单份文件迁入池
+  const old = await readTextIfExists(DEVICE_STORE_FILE())
+  if (!old) return []
+  try {
+    const parsed = JSON.parse(old) as { device?: Record<string, unknown>; saved_at?: string }
+    return hasUuidSk(parsed.device) ? [{ saved_at: parsed.saved_at ?? isoNow(), device: parsed.device }] : []
+  } catch {
+    return []
+  }
+}
+
+async function writePool(entries: DeviceEntry[]): Promise<void> {
+  await writeFileAtomic(DEVICE_POOL_FILE(), JSON.stringify({ devices: entries }, null, 2) + '\n')
+}
+
+/** 入池：按 uuid 去重（同 uuid 更新材料并提到最新），保持入池顺序。 */
+export async function stashDevice(device: Record<string, unknown>): Promise<void> {
+  if (!hasUuidSk(device)) return
+  const entries = (await readPool()).filter((e) => e.device.uuid !== device.uuid)
+  entries.push({ saved_at: isoNow(), device: { ...device } })
+  await writePool(entries)
+}
+
+/** 池里最新的一套（auth login 缺材料回填用）。 */
+async function loadDeviceStash(): Promise<Record<string, unknown> | null> {
+  const entries = await readPool()
+  return entries.length ? entries.at(-1)!.device : null
 }
 
 /** core `auth logout` 删除凭证前的 dewu 钩子：设备材料入本机库（JWT 无状态，无需服务端登出）。 */
@@ -216,60 +251,40 @@ export async function authMint(ctx: HandlerContext): Promise<Account> {
 }
 
 /**
- * 轮换设备（auth rotate）：mint 一个全新设备身份（新 uuid/sz_sk，服务端注册态自洽——
- * sz_sk 按上送 uuid 注册下发），整份替换当前账号的设备材料，登录态清空（2026-12-06 主人
- * 定案）：JWT/duloginToken 绑定旧设备与旧 userId，换设备后要重新 auth login 短信登录。
- * send_uuid 一并清掉——mint 产物的注册态就是自己的 uuid，不需要借。
- * 与 auth mint 的差别：mint 落成全新账号（游客态），rotate 是给现有账号换设备材料；
- * 旧设备材料入本机设备库（不丢，可回填）。
+ * 轮换设备（auth rotate，**纯 Node**，2026-12-06 主人指令：不依赖模拟器）：从本机设备池
+ * 挑一套**不是当前 uuid** 的已注册材料，整份替换当前账号的设备材料，登录态清空。
+ * 语义根据（UPSTREAM「sz_sk 下发通道」节 + 12-06 发码判据）：
+ * - 服务端按「SK 头反查注册表 ↔ canonical uuid」校验，注册对 (uuid, sz_sk) 是服务端状态；
+ * - 纯 Node 造不出新注册对：bootstrap 重放只能取回同一 ifaid 的同一 SK（确定性映射），
+ *   改载荷 ifaid 破坏 bssm 完整性（SK 变 + stoken 空）；封印算法在 GameVMP VM 内未闭合；
+ * - 所以「轮换」的来源只能是已注册材料集合：本机设备池（auth import / auth mint 自动入池，
+ *   每 import 一台设备的材料池里就多一套）。
+ * 池里没有其他选择时报 USAGE，提示先 auth import（或 auth mint）其他设备的材料。
+ * 轮换后：send_uuid 清掉（所选材料注册态自洽），重新 auth login 短信登录。
  */
 export async function authRotate(ctx: HandlerContext): Promise<Account> {
-  const uuidArg = typeof ctx.args.uuid === 'string' ? ctx.args.uuid : ''
-  if (uuidArg && !/^[0-9a-f]{16}$/.test(uuidArg)) {
-    throw new CatbusError('USAGE', `设备 uuid 格式不对：${uuidArg}`, {
-      hint: 'uuid 是 16 位小写十六进制（如 0123456789abcdef）；不给时自动生成',
-    })
-  }
-  const script = typeof ctx.options.script === 'string' && ctx.options.script ? ctx.options.script : process.env.CATBUS_DEWU_MINT || ''
-  if (!script) {
-    throw new CatbusError('USAGE', '没有指定铸造脚本', {
-      hint: 'catbus dewu auth rotate --script <铸造脚本路径>，或设置环境变量 CATBUS_DEWU_MINT；需要 python3、frida 和运行中的模拟器',
-    })
-  }
-  if (!existsSync(script)) {
-    throw new CatbusError('USAGE', `铸造脚本不存在：${script}`, { hint: '检查 --script 或环境变量 CATBUS_DEWU_MINT 的路径' })
-  }
-  // 轮换前把旧设备材料入本机库（rotate 本身不入库，mint/import 的 finishLogin 不走 stash）
   const oldDevice = (ctx.credential.device ?? {}) as Record<string, unknown>
-  if (oldDevice.uuid && oldDevice.sk) {
-    ctx.log.info(`旧设备材料（uuid ${String(oldDevice.uuid)}）已留存在本机设备库`)
-  }
-  const uuid = uuidArg || rand.hex(8)
-  const prefix = `catbus-${rand.hex(4)}`
-  let stdout: string
-  try {
-    stdout = await new Promise<string>((resolve, reject) => {
-      execFile('python3', [script, uuid, prefix], { timeout: 300_000, maxBuffer: 16 * 1024 * 1024 }, (err, so, se) => {
-        if (err) reject(new Error(`${err.message}${se ? `｜stderr: ${String(se).slice(-400)}` : ''}`))
-        else resolve(String(so))
-      })
-    })
-  } catch (e) {
-    throw new CatbusError('UPSTREAM', `铸造失败：${(e as Error).message.slice(0, 300)}`, {
-      hint: '铸造需要运行中的模拟器和 frida-server；先手动跑 python3 <脚本> <uuid> <前缀> 看报错',
+  const entries = await readPool()
+  // 挑一套 ≠ 当前 uuid 的：最新优先（轮换希望换到没被风控用过的）
+  const picked = [...entries].reverse().find((e) => e.device.uuid !== oldDevice.uuid)
+  if (!picked) {
+    throw new CatbusError('USAGE', `设备池里没有可轮换的材料（池里 ${entries.length} 套${entries.length ? '，uuid 都与当前相同' : ''}）`, {
+      hint: '轮换需要另一套已注册的设备材料：catbus dewu auth import <另一台设备的 session-live.json>（或 auth mint 铸造）入池后再 rotate。纯 Node 造不出新的注册态（sz_sk 下发封印未闭合），池是唯一来源',
     })
   }
-  const saved = /"\[saved\]"?\s*(\S+\.json)/.exec(stdout)?.[1] ?? /\[saved\]\s*(\S+\.json)/.exec(stdout)?.[1] ?? ''
-  if (!saved) throw new CatbusError('UPSTREAM', '铸造脚本没有输出产物路径', { detail: { stdout: stdout.slice(-400) } })
-  const raw = JSON.parse(await readFile(saved, 'utf8')) as { identity?: Record<string, unknown> }
-  const data = mintedToSession(raw.identity ?? {})
-  if (!data.sk || !data.uuid) {
-    throw new CatbusError('UPSTREAM', '铸造产物缺 sz_sk 或 uuid（模拟器冷启动可能没完成注册）', {
-      hint: '重试一次；反复失败时直接跑铸造脚本看事件流（events 字段）',
-      detail: { saved },
-    })
-  }
-  // 全新设备 + 清登录态：只保留 mint 的设备材料与它自带的游客 JWT；旧登录态（duloginToken/auth_token）全清
+  const data = mintedToSession({
+    spoofed_uuid: String(picked.device.uuid),
+    sk: String(picked.device.sk),
+    jwt: '',
+    model: typeof picked.device.model === 'string' ? picked.device.model : '',
+    a16: typeof picked.device.a16 === 'string' ? picked.device.a16 : '',
+    ltk_uuid: typeof picked.device.ltk_uuid === 'string' ? picked.device.ltk_uuid : '',
+    ks_hex: typeof picked.device.ks_hex === 'string' ? picked.device.ks_hex : '',
+    blk128_hex: typeof picked.device.blk128_hex === 'string' ? picked.device.blk128_hex : '',
+    tbl16_hex: typeof picked.device.tbl16_hex === 'string' ? picked.device.tbl16_hex : '',
+    shumeiid: typeof picked.device.shumeiid === 'string' ? picked.device.shumeiid : '',
+  })
+  // 全新设备 + 清登录态（2026-12-06 主人定案）：只保留所选设备的签名材料；JWT/duloginToken 全清
   const credential = freshCredential(ctx, 'import')
   credential.device = {
     uuid: String(data.uuid),
@@ -286,12 +301,12 @@ export async function authRotate(ctx: HandlerContext): Promise<Account> {
     p2: typeof data.p2 === 'number' ? data.p2 : 0,
     shumeiid: typeof data.shumeiid === 'string' ? data.shumeiid : '',
   }
-  // mint 产物自带的游客 JWT 是新设备的登录凭证材料（isGuest:true）；旧登录态不带入
-  const rotatedJwt = bareToken(data.auth_token)
-  if (rotatedJwt) credential.scopes.main!.tokens.auth_token = rotatedJwt
-  ctx.log.info(`设备已轮换：uuid ${String(oldDevice.uuid ?? '?')} → ${String(data.uuid)}；登录态已清，重新 catbus dewu auth login --phone <手机号> 登录`)
+  // send_uuid 清掉：所选材料注册态自洽（SK 就是按这个 uuid 注册的）
+  ctx.log.info(
+    `设备已轮换（池 ${entries.length} 套）：uuid ${String(oldDevice.uuid ?? '?')} → ${String(data.uuid)}；登录态已清，重新 catbus dewu auth login --phone <手机号> 登录`,
+  )
   await stashDevice(credential.device)
-  return finishLogin(ctx, credential, jwtUser(jwtPayload(bareToken(data.auth_token)), data.uuid))
+  return finishLogin(ctx, credential, jwtUser(null, data.uuid))
 }
 
 /** JWT 对应的用户；没有 userId 时用设备 uuid。 */

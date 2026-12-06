@@ -270,3 +270,10 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
   auth rotate（2026-12-06，轮换设备）：mint 全新设备身份（注册态自洽）整份替换当前
   账号 device，登录态清空（主人定案）。与 12-06 发码判据闭环：mint 的 sz_sk 按新
   uuid 注册下发，rotate 后不需要 send_uuid，发码/业务直接自洽。旧设备材料入设备库。
+
+  auth rotate 去模拟器（2026-12-06 主人指令，池轮换定案）：服务端注册态纯 Node 造不出
+  新对——bootstrap 重放只能取回同一 ifaid 的同一 SK（SK=f(载荷身份字段) 确定性映射），
+  改载荷 ifaid 破坏 bssm 完整性（SK 变 + stoken 空），封印算法在 GameVMP VM 内未闭合。
+  rotate 改为本机设备池轮换（app-device-pool.json，import/mint 自动入池）：挑一套
+  uuid 不同的已注册材料整份替换当前账号 device、清登录态。send_uuid 场景随之弱化：
+  池里材料注册态各自自洽。

@@ -44,12 +44,11 @@ export default definePlatform({
           note: '前置：账号要有设备签名材料（uuid+sz_sk，先 auth import；服务端校验二者绑定，裸游客 401 签名认证失败）。登录态只有 JWT/duloginToken，ltk/dhw 材料要再 auth import 叠加。发码触发滑块（485）时按提示在得物 App 完成后继续',
         }),
         'auth rotate': impl('full', 'authRotate', {
-          summary: '轮换设备：mint 全新设备身份整份替换当前账号的设备材料（登录态清空）',
-          args: [{ name: 'uuid', optional: true, summary: '16hex 新设备 uuid（缺省自动生成）' }],
-          options: { script: z.string().optional().describe('铸造脚本路径（缺省读环境变量 CATBUS_DEWU_MINT）') },
+          summary: '轮换设备：从本机设备池挑另一套已注册材料整份替换当前账号（登录态清空）',
+          args: [],
           auth: 'optional',
           output: 'Account',
-          note: 'mint 的注册态自洽（sz_sk 按新 uuid 注册下发），发码/业务直接可用；登录态清空，轮换后重新 auth login 短信登录。旧设备材料留存在本机设备库',
+          note: '纯 Node，不依赖模拟器。服务端注册态纯 Node 造不出新对（封印未闭合），轮换来源是设备池（auth import / auth mint 自动入池，每套都有注册态）；池里没有其他 uuid 时报 USAGE。轮换后重新 auth login 短信登录',
         }),
         'auth import': impl('full', 'authImport', {
           summary: '导入会话材料（设备一次导出的 session-live.json）',
