@@ -51,6 +51,10 @@
     "name": "M-Team",
     "item": "torrents"
   },
+  "dewu": {
+    "name": "Dewu",
+    "item": "goods"
+  },
   "12306": {
     "name": "12306",
     "item": "train"

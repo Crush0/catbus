@@ -804,6 +804,52 @@ describe('M-Team「我的」页与浏览筛选（AGENTS 7.9）', () => {
   })
 })
 
+describe('得物：app-only 平台的默认端与私有选项（AGENTS 7.9）', () => {
+  it('item search 放行 --sort / --brand / --size / --service / --category 与价格区间，取值校验', () => {
+    expect(validateArgv(['dewu', 'item', 'search', '球鞋', '--sort', 'price_asc', '--price-min', '100', '--price-max', '500', '--limit', '3'])).toEqual(
+      ['dewu', 'item', 'search', '--sort', 'price_asc', '--price-min', '100', '--price-max', '500', '--limit', '3', '--', '球鞋'],
+    )
+    expect(validateArgv(['dewu', 'item', 'search', '球鞋', '--brand', '1', '--size', '42', '--service', 'has_price', '--category', '1'])).toEqual(
+      ['dewu', 'item', 'search', '--brand', '1', '--size', '42', '--service', 'has_price', '--category', '1', '--', '球鞋'],
+    )
+    expect(() => validateArgv(['dewu', 'item', 'search', '球鞋', '--price-min', 'abc'])).toThrow('取值不合法')
+    expect(() => validateArgv(['dewu', 'item', 'search', '球鞋', '--poi', 'x'])).toThrow('不允许的选项')
+    expect(() => validateArgv(['xhs', 'item', 'search', '球鞋', '--brand', '1'])).toThrow('不允许的选项')
+    // --sort 在通用白名单里，得物不认识的取值由 CLI 报 USAGE
+    expect(validateArgv(['dewu', 'item', 'search', '球鞋', '--sort', 'sales'])).toEqual(['dewu', 'item', 'search', '--sort', 'sales', '--', '球鞋'])
+  })
+
+  it('feed list --kind 只放行 recommend（得物只有推荐流）', () => {
+    expect(validateArgv(['dewu', 'feed', 'list', '--kind', 'recommend', '--limit', '3'])).toEqual(['dewu', 'feed', 'list', '--kind', 'recommend', '--limit', '3'])
+    expect(() => validateArgv(['dewu', 'feed', 'list', '--kind', 'hot'])).toThrow('取值不合法')
+  })
+
+  it('post list 只认 dewu（「我的」页的作品标签），<user> 可省略', () => {
+    expect(validateArgv(['dewu', 'post', 'list', '--limit', '20'])).toEqual(['dewu', 'post', 'list', '--limit', '20'])
+    expect(validateArgv(['dewu', 'post', 'list', 'u2985655707', '--cursor', 'c1'])).toEqual(['dewu', 'post', 'list', '--cursor', 'c1', '--', 'u2985655707'])
+    expect(() => validateArgv(['xhs', 'post', 'list'])).toThrow('暂不开放')
+    expect(() => validateArgv(['dewu', 'post', 'list', 'javascript:alert(1)'])).toThrow()
+    expect(() => validateArgv(['dewu', 'post', 'list', '--raw'])).toThrow('不允许的选项')
+    expect(() => validateArgv(['dewu', 'post', 'get', '123'])).toThrow('暂不开放')
+  })
+
+  it('/api/filters：默认端是 app，search / author / suggest / hot / mine 都亮起来', async () => {
+    const { platformFilters } = await import('../src/webui/filters.js')
+    const all = await platformFilters()
+    expect(all.dewu).toMatchObject({
+      search: true,
+      sort: ['general', 'price_asc', 'price_desc'],
+      author: true,
+      suggest: true,
+      hot: true,
+      related: true,
+      comments: true,
+      mine: ['works', 'likes', 'collects', 'history'],
+      kind: ['recommend'],
+    })
+  })
+})
+
 describe('推送到 qBittorrent（AGENTS 7.9「批量选择与下载」）', () => {
   it('选项白名单：只对 mteam，分类 / 目录限制字符，目录必须是绝对路径，推送必须下种子文件', async () => {
     const { parseOptions, optionArgs, validSavepath } = await import('../src/webui/download.js')

@@ -119,8 +119,7 @@ export default definePlatform({
           output: 'Item',
           auth: 'optional',
           note: 'trend-detail 接口，纯 Node 直发（实测无风控）。kind 按媒体判：video / image / text',
-        }),
-        'post search': impl('full', 'postSearch', {
+        }),        'post search': impl('full', 'postSearch', {
           summary: '搜索社区内容',
           args: [{ name: 'keyword', summary: '关键词' }],
           output: 'Item[]',
@@ -135,6 +134,10 @@ export default definePlatform({
           auth: 'optional',
           paged: true,
           note: 'sns-rec uhomepage/contents，纯 Node 直发（实测无风控）；游标 data.lastId',
+        }),
+        'user items': impl('full', 'userItems', {
+          // 得物没有 item list：作者页的作品列表按 post list 走（同一实现）
+          note: '与 post list 相同（sns-rec uhomepage/contents，userPostItem 归一化，纯 Node 直发）；游标 data.lastId',
         }),
         'comment list': impl('full', 'commentList', {
           summary: '评论列表（帖子评论 / 商品评价 / 我的评论）',

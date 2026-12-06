@@ -28,4 +28,5 @@ export const MOCK_KEYWORD_SUPPORT: Record<string, { suggest: boolean; hot: boole
   jd: { suggest: true, hot: true },
   tiktok: { suggest: true, hot: false },
   youtube: { suggest: true, hot: false },
+  dewu: { suggest: true, hot: true },
 }

@@ -1,9 +1,10 @@
 import type { Platform } from '../core/registry.js'
 
 /**
- * 筛选能力（AGENTS.md 7.9「筛选」）：GET /api/filters，从本包的注册表读出各平台 web 端
+ * 筛选能力（AGENTS.md 7.9「筛选」）：GET /api/filters，从本包的注册表读出各平台默认端
  * `item search` 支持的 `--sort` / `--type` / `--time` 取值和 `feed list` 的 `--kind` 取值，页面据此把不支持的筛选置灰。
  * 只是注册表里的公开信息，不碰账号，演示模式下同样可用。
+ * 端用注册表的 defaultEndpoint（通常是 web，得物是 app——app-only 平台的能力也从这里出）。
  */
 
 /** null 表示该命令没有这个筛选（只能用默认值）；platform 的 search 为 false 表示没有已实现的 item search */
@@ -22,9 +23,9 @@ export interface PlatformFilters {
   /** 搜索联想 `keyword suggest`、热搜 `keyword hot` 是否已实现（AGENTS.md 7.9「搜索联想与热搜」） */
   suggest: boolean
   hot: boolean
-  /** web 端的 `item related` 已实现：详情卡片显示相关推荐（AGENTS.md 7.9「相关推荐」） */
+  /** 默认端的 `item related` 已实现：详情卡片显示相关推荐（AGENTS.md 7.9「相关推荐」） */
   related: boolean
-  /** web 端的 `comment list` 已实现：下载时可以带上评论（AGENTS.md 7.9「批量选择与下载」） */
+  /** 默认端的 `comment list` 已实现：下载时可以带上评论（AGENTS.md 7.9「批量选择与下载」） */
   comments: boolean
   /** 「我的」页可用的标签，按显示顺序（AGENTS.md 7.9「各平台的「我的」页」）；收藏夹、合集要列表和内容都已实现 */
   mine: MineTab[]
@@ -32,7 +33,7 @@ export interface PlatformFilters {
   subtitles: boolean
   danmaku: boolean
   media: boolean
-  /** `live listen` 已实现：有直播弹幕页（AGENTS.md 7.9「直播弹幕」）；`liveGet` 为 `live get` 已实现（直播间头部） */
+  /** 默认端的 `live listen` 已实现：有直播弹幕页（AGENTS.md 7.9「直播弹幕」）；`liveGet` 为 `live get` 已实现（直播间头部） */
   live: boolean
   liveGet: boolean
   /** `live media` 已实现：直播页可以播放直播画面 */
@@ -53,15 +54,19 @@ export interface PlatformFilters {
 }
 
 export type MineTab = 'works' | 'likes' | 'collects' | 'reposts' | 'folders' | 'series' | 'history'
-/** 标签 → 需要都已实现的命令 */
-export const MINE_TABS: readonly (readonly [MineTab, readonly string[]])[] = [
-  ['works', ['item list']],
-  ['likes', ['user likes']],
-  ['collects', ['user collects']],
-  ['reposts', ['user reposts']],
-  ['folders', ['folder list', 'folder items']],
-  ['series', ['series list', 'series items']],
-  ['history', ['history list']],
+/**
+ * 标签 → 满足其一即可的命令组（组内都要实现）。
+ * works 通常是 `item list`；没有它的平台用扩展命令，例如得物的 `post list`
+ * （前端 web/src/api/mine.ts 的 LIST_ARGV_BY_PLATFORM 与这里的映射保持一致）。
+ */
+export const MINE_TABS: readonly (readonly [MineTab, readonly (readonly string[])[]])[] = [
+  ['works', [['item list'], ['post list']]],
+  ['likes', [['user likes']]],
+  ['collects', [['user collects']]],
+  ['reposts', [['user reposts']]],
+  ['folders', [['folder list', 'folder items']]],
+  ['series', [['series list', 'series items']]],
+  ['history', [['history list']]],
 ]
 /** 有自己的「我的」页的平台，不走通用的标签 */
 const OWN_MINE = new Set(['mteam'])
@@ -84,7 +89,7 @@ export function platformFilters(): Promise<Record<string, PlatformFilters>> {
   cached ??= import('../platforms/index.js').then(({ PLATFORMS }: { PLATFORMS: Platform[] }) => {
     const out: Record<string, PlatformFilters> = {}
     for (const p of PLATFORMS) {
-      const web = p.endpoints.web
+      const web = p.endpoints[p.defaultEndpoint]
       if (!web || web === 'planned') continue
       const cmd = web.commands.get('item search')
       const entry: PlatformFilters = { search: cmd?.status === 'implemented', sort: null, type: null, time: null, kind: null, order: null, author: false, related: web.commands.get('item related')?.status === 'implemented', suggest: web.commands.get('keyword suggest')?.status === 'implemented', hot: web.commands.get('keyword hot')?.status === 'implemented', comments: web.commands.get('comment list')?.status === 'implemented', mine: [], subtitles: false, danmaku: false, media: false, live: false, liveGet: false, liveMedia: false, liveList: false, liveSearch: false, liveCategories: false, liveGifts: false, liveRank: false, liveProducts: false, liveReplays: false, liveHistory: false, inbox: { notices: false, count: false, messages: false } }
@@ -109,7 +114,8 @@ export function platformFilters(): Promise<Record<string, PlatformFilters>> {
       entry.liveReplays = done('live replays')
       entry.liveHistory = done('live history')
       entry.inbox = { notices: done('notice list'), count: done('notice count'), messages: done('msg list') && done('msg history') }
-      if (!OWN_MINE.has(p.id)) entry.mine = MINE_TABS.filter(([, cmds]) => cmds.every(done)).map(([t]) => t)
+      if (!OWN_MINE.has(p.id))
+        entry.mine = MINE_TABS.filter(([, groups]) => groups.some((cmds) => cmds.every(done))).map(([t]) => t)
       out[p.id] = entry
     }
     return out

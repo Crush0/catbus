@@ -11,6 +11,7 @@ export const MOCK_MINE: Record<string, string[]> = {
   kuaishou: ['works', 'likes', 'collects'],
   jd: ['collects', 'history'],
   youtube: ['works', 'likes', 'collects', 'series', 'history'],
+  dewu: ['works', 'likes', 'collects', 'history'],
 }
 const MINE_STATUSES = ['published', 'published', 'reviewing', 'published', 'private', 'published', 'rejected', 'published', 'draft']
 const FOLDER_NAMES = ['默认收藏夹', '露营装备', '想去的地方', '做饭灵感', '稍后再看']

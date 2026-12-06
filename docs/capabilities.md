@@ -46,7 +46,7 @@
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | user get | ✓ | ✓ | ◐ | ✓ | ✓ | ✓ | ◐ | ◐ | ◐ | ✓ | ✓ | — | — | — | ◐ | ✓ | ✓ |
 | user search | ✓ | ✓ | ○ | ✓ | ✓ | ○ | — | — | — | ✓ | ✓ | — | — | — | — | — | — |
-| user items | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ○ | ○ | — | ✓ | ✓ | — | — | — | — | — | — |
+| user items | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ○ | ○ | — | ✓ | ✓ | — | — | — | — | — | ✓ |
 | user likes | ✓ | ✓ | ○ | — | ✓ | ○ | — | — | — | ○ | ✓ | — | — | — | — | — | ✓ |
 | user collects | ✓ | ○ | ✓ | ○ | ✓ | ○ | ○ | ○ | ✓ | ○ | ✓ | — | — | — | ◐ | — | ✓ |
 | user reposts | — | — | ✓ | — | — | ○ | — | — | — | ○ | — | — | — | — | — | — | — |
@@ -64,6 +64,7 @@
 - mteam `user get`：只支持 me；PT 上传量、下载量等账号字段可用 --raw 查看
 - dewu `user get`：me（或自己的 userId）走 POST user-index（纯 Node 2026-12-05 无设备实测：POST body 预填 loginToken + 头 cookieToken=duloginToken，见 AGENTS 5.12）；其他用户走 sns-user-biz profile-visit（纯 Node，实测无风控），参数接受 userId 或用户主页链接。风控头族 sks/skc/skt/adi/stoken 经二分实验证明这些接口不校验（证据链在 UPSTREAM）
 - youtube `user items`：频道「视频」tab，不含 Shorts 和直播
+- dewu `user items`：与 post list 相同（sns-rec uhomepage/contents，userPostItem 归一化，纯 Node 直发）；游标 data.lastId
 - kuaishou `user likes`：只支持 me
 - youtube `user likes`：只能看自己的（me），即「已点赞的视频」播放列表
 - dewu `user likes`：sns-rec uhomepage/contents tab=1，纯 Node 直发（实测无风控）；App 用户主页「赞过」页签；游标 data.lastId
