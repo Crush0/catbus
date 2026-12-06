@@ -238,17 +238,27 @@ export class DewuClient {
   }
 
   /**
-   * POST form（sendCaptcha 形态）：query 里带 newSign（GET 族公式，canonical 剔除 sign 字段），
-   * 头里不带 newSign、timestamp 与 canonical 同值。
-   * 发码是登录期接口：不带 duloginToken 头（2026-12-06 线上二分：带真值必 401「签名认证失败」，
-   * 不带则过签名层到 485/200；12-04 实测能过是因为当时账号的 duloginToken 恰好为空，
-   * 12-05 起 cookieToken/duloginToken 统一填真值后没回归登录链）。cookieToken/X-Auth-Token
-   * 不影响（带不带都过签名层），照上游 request_headers 形态保留。
+   * POST form（sendCaptcha / privacy_policy_notice 形态）：query 里带 newSign
+   * （GET 族公式，canonical 剔除 sign 字段），头里不带 newSign、timestamp 与 canonical 同值。
+   * 发码是登录期接口：不发 duloginToken 真值（2026-12-06 线上二分：带真值必 401，
+   * 与签名层判据无关——见 signUuid）。cookieToken/X-Auth-Token 不影响，照上游保留。
+   *
+   * signUuid：canonical 的 uuid 覆写（2026-12-06 晚定案）。发码的签名层判据是
+   * 「SK 头反查服务端设备注册表 ↔ canonical uuid 一致」，否则 401「签名认证失败」
+   * （与 duloginToken/cookieToken/X-Auth-Token/ltk 头全部无关，expb 四形态矩阵实证）。
+   * SK 的注册 uuid 客户端无从知道：真机导出的材料里注册 uuid = uuid；铸造/别名
+   * 身份若 SK 借自其他设备，传 send_uuid。privacy_policy_notice 等非登录 form
+   * 不受影响（不传即用 session.uuid）。
    */
-  async postForm(path: string, form: [string, Scalar][], host = APP_HOST, opts: { dhw?: boolean } = {}): Promise<any> {
+  async postForm(
+    path: string,
+    form: [string, Scalar][],
+    host = APP_HOST,
+    opts: { dhw?: boolean; signUuid?: string } = {},
+  ): Promise<any> {
     const ts = String(rand.now())
     const q = form.filter(([k]) => k !== 'sign' && k !== 'newSign')
-    const [sign] = newSignQuery(q, ts, this.session.uuid)
+    const [sign] = newSignQuery(q, ts, opts.signUuid ?? this.session.uuid)
     const url = `${host}${path}?newSign=${sign}`
     const headers = this.headers('GET', ts)
     const du = headers.findIndex(([k]) => k === 'duloginToken')
