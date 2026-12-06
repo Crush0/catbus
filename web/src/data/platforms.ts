@@ -2,7 +2,7 @@ import { t } from '@/i18n'
 
 // 只取用得到的图标（scripts/assets/logos/ 里还有 README 用的其他平台）。不内联成 base64：
 // 单独的图片文件带内容哈希、长缓存，不占首屏 JS
-const logos = import.meta.glob<string>('../../../scripts/assets/logos/{xhs,douyin,bilibili,tiktok,kuaishou,weibo,x,youtube,xianyu,taobao,jd,maoyan,mteam,dewu,12306}.jpg', {
+const logos = import.meta.glob<string>('../../../scripts/assets/logos/{xhs,douyin,bilibili,tiktok,kuaishou,weibo,x,youtube,xianyu,taobao,jd,maoyan,mteam,poizon,12306}.jpg', {
   eager: true,
   query: '?url&no-inline',
   import: 'default',
