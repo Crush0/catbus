@@ -202,6 +202,17 @@ export interface AuthStatus {
   expires_at: string | null
 }
 
+/** 得物设备池概览（`dewu auth pool`）：每套材料的健康状态；uuid 只给前 8 位。 */
+export interface DevicePoolRow {
+  uuid: string
+  health: 'ok' | 'cooldown' | 'expired'
+  /** cooldown 剩余毫秒；不在冷却中为 0。 */
+  cooldown_remaining: number
+  saved_at: string
+  /** 当前账号正在用这套材料。 */
+  current: boolean
+}
+
 export interface Account {
   platform: string
   endpoint: string
@@ -344,6 +355,7 @@ export const OUTPUT_TYPES = new Set([
   'User', 'Item', 'Comment', 'Folder', 'Series', 'Category', 'Keyword', 'Topic', 'Poi', 'Live', 'Event', 'Gift',
   'Rank', 'Conversation', 'Message', 'Notice', 'NoticeCount', 'Media', 'AuthStatus', 'Account', 'File', 'Subtitle',
   'Danmaku', 'Order', 'Coupon', 'Station', 'Ticket', 'Stop', 'Fare', 'Transfer', 'Torrent', 'BonusRecord',
+  'DevicePoolRow',
 ])
 
 /** 归一化对象上挂平台原始对象，`--raw` 时用它替换。JSON 序列化会忽略 symbol 键。 */
