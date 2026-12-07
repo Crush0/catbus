@@ -1,14 +1,16 @@
-import { mockAccounts, mockLogout, mockUse } from './mock/accounts'
-import { mockComments, mockReplies, mockItem, mockItems, mockRelated } from './mock/content'
-import { mockFilters } from './mock/filters'
-import { mockHot, mockSuggest } from './mock/keyword'
-import { mockTorrents } from './mock/mteam'
 import { loginApi } from './login'
 import type { Account, CatbusError, Comment, Envelope, Item, Keyword } from './types'
 import { isDemo, useSourceStore, type Source } from '@/stores/source'
 import { parseOrder } from '@/data/filters'
 import { t } from '@/i18n'
 import { errorTitle } from '@/i18n/errors'
+
+/** 演示数据只有演示模式用到：按需加载 */
+const demoAccounts = () => import('./mock/accounts')
+const demoContent = () => import('./mock/content')
+const demoFilters = () => import('./mock/filters')
+const demoKeyword = () => import('./mock/keyword')
+const demoMteam = () => import('./mock/mteam')
 
 /**
  * 跑一条 catbus 命令（bridge 的 POST /api/catbus）。`signal` 中止时 fetch 断开连接，
@@ -21,7 +23,11 @@ export async function call<T>(argv: string[], signal?: AbortSignal): Promise<Env
     body: JSON.stringify({ argv }),
     signal,
   })
-  return (await res.json()) as Envelope<T>
+  try {
+    return (await res.json()) as Envelope<T>
+  } catch {
+    return { ok: false, data: null as T, page: null, error: { code: 'NETWORK', message: `HTTP ${res.status}`, hint: null, detail: null } }
+  }
 }
 
 /**
@@ -89,15 +95,20 @@ export interface PlatformFilters {
 }
 
 /** 读不到（旧版 bridge、纯静态预览）时返回 null，页面不置灰任何筛选；演示模式不请求服务端，用演示的取值表 */
-export async function loadFilters(): Promise<Record<string, PlatformFilters> | null> {
-  if (new URLSearchParams(location.search).has('demo')) return mockFilters()
-  try {
-    const res = await fetch('/api/filters')
-    const env = (await res.json()) as Envelope<Record<string, PlatformFilters>>
-    return env.ok ? env.data : null
-  } catch {
-    return null
-  }
+let _filtersPromise: Promise<Record<string, PlatformFilters> | null> | null = null
+export function loadFilters(): Promise<Record<string, PlatformFilters> | null> {
+  if (_filtersPromise) return _filtersPromise
+  _filtersPromise = (async () => {
+    if (new URLSearchParams(location.search).has('demo')) return demoFilters().then((m) => m.mockFilters())
+    try {
+      const res = await fetch('/api/filters')
+      const env = (await res.json()) as Envelope<Record<string, PlatformFilters>>
+      return env.ok ? env.data : null
+    } catch {
+      return null
+    }
+  })()
+  return _filtersPromise
 }
 
 /** 启动时探测一次 bridge 和 catbus 是否可用 */
@@ -145,11 +156,16 @@ export async function searchItems(p: SearchParams): Promise<Envelope<Item[]>> {
     const variant = p.keyword ? (p.time ?? 'all') : (p.kind ?? 'recommend')
     // 演示账号 acc-<k> 的结果比默认账号错开半页：几个账号同时加载时部分重叠，能看到合并去重
     const k = Number(/^acc-(\d+)$/.exec(p.account ?? '')?.[1] ?? 0)
-    if (p.platform === 'maoyan') return mockItems(p.platform, p.keyword, Number(p.cursor ?? 0), limit, p.city ?? '')
-    if (p.platform === 'mteam') {
-      const m = p.mteam
-      return mockTorrents(p.keyword, Number(p.cursor ?? 0), limit, m?.mode ?? 'normal', m?.category ?? '', !!m?.free, p.sort ?? '')
+    if (p.platform === 'maoyan') {
+      const { mockItems } = await demoContent()
+      return mockItems(p.platform, p.keyword, Number(p.cursor ?? 0), limit, p.city ?? '')
     }
+    if (p.platform === 'mteam') {
+      const mt = p.mteam
+      const { mockTorrents } = await demoMteam()
+      return mockTorrents(p.keyword, Number(p.cursor ?? 0), limit, mt?.mode ?? 'normal', mt?.category ?? '', !!mt?.free, p.sort ?? '')
+    }
+    const { mockItems } = await demoContent()
     return mockItems(p.platform, p.keyword, Number(p.cursor ?? 0), limit, variant === 'all' || variant === 'recommend' ? '' : variant, k * Math.ceil(limit / 2))
   }
   return call<Item[]>(searchArgv(p, limit), p.signal)
@@ -189,6 +205,7 @@ export function searchArgv(p: Omit<SearchParams, 'signal'>, limit = p.limit ?? 2
 export async function getItem(platform: string, item: Item, account?: string | null, signal?: AbortSignal): Promise<Envelope<Item>> {
   if (isDemo()) {
     await new Promise((r) => setTimeout(r, 350))
+    const { mockItem } = await demoContent()
     return mockItem(item)
   }
   const argv = [platform, 'item', 'get', item.url || item.id]
@@ -206,6 +223,7 @@ export async function listComments(
 ): Promise<Envelope<Comment[]>> {
   if (isDemo()) {
     await new Promise((r) => setTimeout(r, 500))
+    const { mockComments } = await demoContent()
     return mockComments(item, Number(cursor ?? 0))
   }
   const argv = [platform, 'comment', 'list', item.url || item.id]
@@ -226,6 +244,7 @@ export async function listReplies(
 ): Promise<Envelope<Comment[]>> {
   if (isDemo()) {
     await new Promise((r) => setTimeout(r, 400))
+    const { mockReplies } = await demoContent()
     return mockReplies(item, comment, Number(cursor ?? 0), limit ?? 10)
   }
   const argv = [platform, 'comment', 'replies', item.url || item.id, comment]
@@ -245,6 +264,7 @@ export async function listRelated(
 ): Promise<Envelope<Item[]>> {
   if (isDemo()) {
     await new Promise((r) => setTimeout(r, 600))
+    const { mockRelated } = await demoContent()
     return mockRelated(platform, item, limit)
   }
   const argv = [platform, 'item', 'related', item.url || item.id]
@@ -290,20 +310,20 @@ export function imgSrc(url: string | null | undefined): string | undefined {
 }
 
 export async function listAccounts(): Promise<Envelope<Account[]>> {
-  if (isDemo()) return mockAccounts()
+  if (isDemo()) return demoAccounts().then((m) => m.mockAccounts())
   return call<Account[]>(['auth', 'list'])
 }
 
 /** 设为默认账号（auth use），改的是 ~/.catbus 里的 _current */
 /** 删除账号（auth logout）：删本地凭证，B 站、快手同时服务端登出 */
 export async function removeAccount(platform: string, account: string): Promise<void> {
-  if (isDemo()) return mockLogout(platform, account)
+  if (isDemo()) return demoAccounts().then((m) => m.mockLogout(platform, account))
   const { envelope } = await loginApi.logout(platform, account)
   if (!envelope.ok) throw envelope.error ? new BridgeError(envelope.error) : new Error(t('account.error.removeFailed'))
 }
 
 export async function useAccount(platform: string, account: string): Promise<void> {
-  if (isDemo()) return mockUse(platform, account)
+  if (isDemo()) return demoAccounts().then((m) => m.mockUse(platform, account))
   const { envelope } = await loginApi.use(platform, account)
   if (!envelope.ok) throw envelope.error ? new BridgeError(envelope.error) : new Error(t('account.error.useFailed'))
 }
@@ -312,6 +332,7 @@ export async function useAccount(platform: string, account: string): Promise<voi
 export async function keywordHot(platform: string, account?: string | null, signal?: AbortSignal): Promise<Envelope<Keyword[]>> {
   if (isDemo()) {
     await new Promise((r) => setTimeout(r, 380))
+    const { mockHot } = await demoKeyword()
     return mockHot(platform)
   }
   const argv = [platform, 'keyword', 'hot']
@@ -328,6 +349,7 @@ export async function keywordSuggest(
 ): Promise<Envelope<Keyword[]>> {
   if (isDemo()) {
     await new Promise((r) => setTimeout(r, 220))
+    const { mockSuggest } = await demoKeyword()
     return mockSuggest(platform, prefix)
   }
   const argv = [platform, 'keyword', 'suggest', prefix]

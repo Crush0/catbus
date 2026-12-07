@@ -11,6 +11,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { torrentInfo } from '@/composables/torrent'
 import { errorTitle } from '@/i18n/errors'
 import GlassButton from '@/components/ui/GlassButton.vue'
+import { imgSrc } from '@/api/client'
 
 /** 收藏（设计稿 Y1 / Y10）：按分区，种子海报小卡横排；只读 */
 const { t } = useI18n()
@@ -65,7 +66,7 @@ function open(it: Item) {
         @click="open(it)"
       >
         <span class="cover">
-          <img v-if="it.cover" :src="it.cover" alt="" loading="lazy" referrerpolicy="no-referrer" />
+          <img v-if="it.cover" :src="imgSrc(it.cover)" alt="" loading="lazy" referrerpolicy="no-referrer" />
           <Layers v-else :size="20" aria-hidden="true" />
           <span v-if="torrentInfo(it)?.discount" class="disc" :class="{ free: torrentInfo(it)!.free }">{{ torrentInfo(it)!.discount }}</span>
         </span>

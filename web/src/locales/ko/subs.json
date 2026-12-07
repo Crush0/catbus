@@ -54,5 +54,9 @@
     "checkedNew": "새 콘텐츠 {n}개",
     "checkedNone": "아직 새 콘텐츠가 없습니다",
     "resumed": "{platform} 구독을 재개했습니다"
+  },
+  "notify": {
+    "title": "{platform} · '{name}' 새 콘텐츠",
+    "body": "새 콘텐츠 {n}개: {title}"
   }
 }

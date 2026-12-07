@@ -23,6 +23,7 @@ import { usePageSections } from '@/composables/sections'
 import { dateTime } from '@/composables/format'
 import { platformById } from '@/data/platforms'
 import { errorTitle } from '@/i18n/errors'
+import { imgSrc } from '@/api/client'
 
 // 直播画面单独成块（mpegts.js 另外按需加载）；进直播页时先取好，开始监听时不用等
 const loadPlayer = () => import('@/components/LivePlayer.vue')
@@ -168,7 +169,7 @@ function submit() {
       </form>
 
       <section v-if="lv.header" class="head glass">
-        <img v-if="lv.header.cover" class="cover" :src="lv.header.cover" alt="" referrerpolicy="no-referrer" />
+        <img v-if="lv.header.cover" class="cover" :src="imgSrc(lv.header.cover)" alt="" referrerpolicy="no-referrer" />
         <div class="h-main">
           <div class="h-title">{{ lv.header.title || lv.header.id }}</div>
           <div class="h-meta">
@@ -324,6 +325,8 @@ function submit() {
   flex-direction: column;
   gap: 14px;
   transition: left 0.5s var(--ease-out);
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
 }
 .top {
   display: flex;
@@ -630,6 +633,7 @@ h1 {
   list-style: none;
   overflow-y: auto;
   scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
 }
 .ev {
   --lh: 19.5px;

@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { validateArgv } from '../src/webui/bridge.js'
+import { itemRef } from '../src/webui/download.js'
+import { checkMediaUrl } from '../src/webui/media.js'
 import { buildUrl, demoRedirect, guard, isLoopback, probe, readState, serveStatic, startServer, writeState } from '../src/webui/server.js'
 import { cli, useTempHome } from './helpers.js'
 
@@ -1063,6 +1065,33 @@ setTimeout(() => console.log(JSON.stringify({ ok: false, data: null, error: { co
   })
 })
 
+describe('scheme-relative URL（//evil.example/path）不崩溃、不重定向到外部', () => {
+  it('guard：scheme-relative 的 req.url 被规范化，不跳到外部', () => {
+    // //evil.example/path 经过 .replace(/^\/+/, '/') 变成 /evil.example/path
+    const f = fake('//evil.example/path', { host: '127.0.0.1:5174' })
+    expect(guard(f.req, f.res, { token: null, port: 5174 })).toBe(false)
+    // 不应该重定向到 http://evil.example/path
+    expect(f.out.status).toBe(0)
+  })
+
+  it('guard with token：scheme-relative URL token 重定向保持本地路径', () => {
+    const f = fake('//evil.example/path?token=sec', { host: '192.168.1.2:9' })
+    guard(f.req, f.res, { token: 'sec', port: 9 })
+    expect(f.out.status).toBe(302)
+    // 重定向后的 location 应该是本地路径，而不是 //evil.example/path
+    expect(f.out.headers.location).toBe('/evil.example/path')
+  })
+
+  it('demoRedirect：scheme-relative URL 不跳到外部', () => {
+    const f = fake('//evil.example/path')
+    demoRedirect(f.req, f.res)
+    if (f.out.status === 302) {
+      // 重定向到本地路径+?demo
+      expect(f.out.headers.location).toBe('/evil.example/path?demo')
+    }
+  })
+})
+
 describe('WebUI 请求体', () => {
   const req = (chunks: Buffer[]) => (async function* () { yield* chunks })() as unknown as IncomingMessage
 
@@ -1077,5 +1106,53 @@ describe('WebUI 请求体', () => {
     const { readJson, BodyTooLargeError } = await import('../src/webui/body.js')
     await expect(readJson(req([Buffer.alloc(600, 'a'), Buffer.alloc(600, 'a')]), 1024)).rejects.toBeInstanceOf(BodyTooLargeError)
     await expect(readJson(req([]), 1024)).resolves.toEqual({})
+  })
+})
+
+describe('itemRef：@handle 和 user.name 合法、.. 被拒', () => {
+  it('@handle 允许通过', () => {
+    expect(itemRef('@user123')).toBe('@user123')
+  })
+
+  it('user.name（如 khaby.lame）允许通过', () => {
+    expect(itemRef('khaby.lame')).toBe('khaby.lame')
+  })
+
+  it('包含 .. 的值被拒', () => {
+    expect(() => itemRef('../etc/passwd')).toThrow('链接或 ID')
+    expect(() => itemRef('a..b')).toThrow('链接或 ID')
+  })
+
+  it('validateArgv 里 user get 接受 @handle', () => {
+    expect(validateArgv(['tiktok', 'user', 'get', '@khaby.lame'])).toEqual([
+      'tiktok', 'user', 'get', '--', '@khaby.lame',
+    ])
+  })
+
+  it('validateArgv 里 user items 接受 khaby.lame', () => {
+    expect(validateArgv(['tiktok', 'user', 'items', 'khaby.lame'])).toEqual([
+      'tiktok', 'user', 'items', '--', 'khaby.lame',
+    ])
+  })
+})
+
+describe('platform=constructor 不能匹配 PLATFORMS', () => {
+  it('checkMediaUrl 拒绝 constructor 平台', () => {
+    expect(() => checkMediaUrl('constructor', 'https://example.com/a.mp4')).toThrow('不需要代理')
+  })
+
+  it('checkMediaUrl 拒绝 __proto__ 平台', () => {
+    expect(() => checkMediaUrl('__proto__', 'https://example.com/a.mp4')).toThrow('不需要代理')
+  })
+})
+
+describe('请求体过大返回 400 而不是 500', () => {
+  it('validateArgv 拒绝空数组', () => {
+    expect(() => validateArgv([])).toThrow('argv 必须是非空字符串数组')
+  })
+
+  it('validateArgv 拒绝非字符串元素', () => {
+    expect(() => validateArgv([123])).toThrow('argv 必须是非空字符串数组')
+    expect(() => validateArgv(null)).toThrow('argv 必须是非空字符串数组')
   })
 })

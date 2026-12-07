@@ -1,8 +1,7 @@
 import { defineStore } from 'pinia'
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, shallowRef, watch } from 'vue'
 import { isAbort } from '@/api/client'
 import { INBOX_TABS, NOTICE_TYPES, getNoticeCount, listConversations, listMessages, listNotices, type InboxTab, type NoticeType, type PageOpts } from '@/api/inbox'
-import { MOCK_INBOX } from '@/api/mock/inbox'
 import type { CatbusError, Conversation, Envelope, Message, Notice, NoticeCount } from '@/api/types'
 import { closeOverlays, inboxRoute, parseInboxPath, type InboxRoute } from './route'
 import { isDemo } from './source'
@@ -50,8 +49,14 @@ export const useInboxStore = defineStore('inbox', () => {
   const active = computed(() => route.value != null)
   const platform = computed(() => route.value?.platform ?? '')
 
+  const demoInbox = shallowRef<Record<string, { notices: boolean; count: boolean; messages: boolean }> | null>(null)
   function caps(id: string) {
-    return discover.filters?.[id]?.inbox ?? (isDemo() ? MOCK_INBOX[id] : undefined) ?? NO_CAPS
+    if (discover.filters?.[id]?.inbox) return discover.filters[id]!.inbox
+    if (isDemo()) {
+      if (!demoInbox.value) void import('@/api/mock/inbox').then((m) => (demoInbox.value = m.MOCK_INBOX))
+      return demoInbox.value?.[id] ?? NO_CAPS
+    }
+    return NO_CAPS
   }
   /** 有收件箱：通知或私信至少有一个；只有 notice count 的平台没有 */
   const hasInbox = (id: string) => caps(id).notices || caps(id).messages
@@ -295,10 +300,10 @@ export const useInboxStore = defineStore('inbox', () => {
     (id) => route.value && id !== route.value.platform && leave(),
   )
   // 账号读到之后、换了浏览账号、登录后：按新账号补齐
-  watch([account, hasAccount, () => discover.filters], () => route.value && ensure())
+  watch([account, hasAccount, () => discover.filters, demoInbox], () => route.value && ensure())
   // 单一模式下第一次选中一个渠道：取一次未读数（每个平台、每个账号在本页会话里一次）
   watch(
-    [() => discover.state.platform, () => discover.aggregate, () => discover.accounts, () => discover.filters],
+    [() => discover.state.platform, () => discover.aggregate, () => discover.accounts, () => discover.filters, demoInbox],
     () => {
       const id = discover.state.platform
       if (!discover.aggregate && id) void loadCount(id)

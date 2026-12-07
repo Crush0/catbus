@@ -54,5 +54,9 @@
     "checkedNew": "{n} new post | {n} new posts",
     "checkedNone": "Nothing new yet",
     "resumed": "{platform} subscriptions resumed"
+  },
+  "notify": {
+    "title": "{platform} · New in “{name}”",
+    "body": "{n} new: {title} | {n} new: {title}"
   }
 }

@@ -1,7 +1,8 @@
 import type { CatbusError, Envelope, Item } from './types'
 import { BridgeError } from './client'
 import { isDemo } from '@/stores/source'
-import { mockSubs } from './mock/subs'
+
+const demo = () => import('./mock/subs')
 
 /**
  * 订阅（AGENTS.md 7.9「订阅」）：`/api/subs/*`，服务端定时检查有没有新内容（src/webui/subscriptions.ts）。
@@ -64,10 +65,10 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const subsApi = {
-  list: (): Promise<SubsState> => (isDemo() ? mockSubs.list() : request<SubsState>('')),
-  add: (s: NewSub): Promise<Sub> => (isDemo() ? mockSubs.add(s) : request<Sub>('/add', s)),
-  remove: (id: string): Promise<{ removed: boolean }> => (isDemo() ? mockSubs.remove(id) : request('/remove', { id })),
-  read: (id: string): Promise<Sub> => (isDemo() ? mockSubs.read(id) : request<Sub>('/read', { id })),
-  check: (id: string): Promise<Sub> => (isDemo() ? mockSubs.check(id) : request<Sub>('/check', { id })),
-  resume: (platform: string): Promise<{ resumed: boolean }> => (isDemo() ? mockSubs.resume(platform) : request('/resume', { platform })),
+  list: (): Promise<SubsState> => (isDemo() ? demo().then((m) => m.mockSubs.list()) : request<SubsState>('')),
+  add: (s: NewSub): Promise<Sub> => (isDemo() ? demo().then((m) => m.mockSubs.add(s)) : request<Sub>('/add', s)),
+  remove: (id: string): Promise<{ removed: boolean }> => (isDemo() ? demo().then((m) => m.mockSubs.remove(id)) : request('/remove', { id })),
+  read: (id: string): Promise<Sub> => (isDemo() ? demo().then((m) => m.mockSubs.read(id)) : request<Sub>('/read', { id })),
+  check: (id: string): Promise<Sub> => (isDemo() ? demo().then((m) => m.mockSubs.check(id)) : request<Sub>('/check', { id })),
+  resume: (platform: string): Promise<{ resumed: boolean }> => (isDemo() ? demo().then((m) => m.mockSubs.resume(platform)) : request('/resume', { platform })),
 }

@@ -49,6 +49,8 @@ interface Session {
   stderr: string
   detachTimer: NodeJS.Timeout | null
   lifeTimer: NodeJS.Timeout
+  /** 是否曾经有客户端连上过 SSE（用于区分「从未连上」和「客户端断开」） */
+  attached: boolean
 }
 
 const sessions = new Map<string, Session>()
@@ -134,7 +136,16 @@ function finish(s: Session, code: number | null) {
 export function startLive(body: unknown): string {
   const argv = buildListen(body)
   const active = [...sessions.values()].filter((s) => !s.end).length
-  if (active >= MAX_SESSIONS) throw new LiveError(`同时最多监听 ${MAX_SESSIONS} 个直播间`, 429)
+  if (active >= MAX_SESSIONS) {
+    // 有空闲的（曾连过 SSE、已断开后没人重连的）时停掉最老的一个
+    const detached = [...sessions.values()].find((s) => !s.end && s.client === null && s.attached)
+    if (detached) {
+      detached.stopped = true
+      terminate(detached.child)
+    } else {
+      throw new LiveError(`同时最多监听 ${MAX_SESSIONS} 个直播间`, 429)
+    }
+  }
   const { file, prefix } = resolveCli()
   const child = spawner(file, [...prefix, '-o', 'jsonl', '-q', ...argv])
   const id = randomBytes(12).toString('hex')
@@ -148,13 +159,19 @@ export function startLive(body: unknown): string {
     stderr: '',
     detachTimer: null,
     lifeTimer: setTimeout(() => stopLive(id), MAX_LIFETIME_MS),
+    attached: false,
   }
   s.lifeTimer.unref()
   sessions.set(id, s)
+  const MAX_BUF = 256 * 1024
   let buf = ''
   child.stdout?.setEncoding('utf8')
   child.stdout?.on('data', (chunk: string) => {
     buf += chunk
+    if (buf.length > MAX_BUF && buf.indexOf('\n') < 0) {
+      buf = ''
+      return
+    }
     let i: number
     while ((i = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, i).trim()
@@ -200,6 +217,19 @@ export function stopLive(id: string): boolean {
   return true
 }
 
+export function stopAllLive() {
+  for (const s of sessions.values()) {
+    if (s.detachTimer) clearTimeout(s.detachTimer)
+    clearTimeout(s.lifeTimer)
+    if (!s.end) {
+      s.stopped = true
+      terminate(s.child)
+    }
+    if (s.client && !s.client.writableEnded) s.client.end()
+  }
+  sessions.clear()
+}
+
 function attach(id: string, res: ServerResponse) {
   const s = sessions.get(id)
   if (!s) throw new LiveError('监听会话不存在或已结束', 404)
@@ -210,6 +240,7 @@ function attach(id: string, res: ServerResponse) {
   res.setHeader('x-accel-buffering', 'no')
   res.write(': ok\n\n')
   s.client = res
+  s.attached = true
   if (s.detachTimer) clearTimeout(s.detachTimer)
   for (const line of s.backlog.splice(0)) res.write(`data: ${line}\n\n`)
   if (s.end) return sendEnd(s)
@@ -240,7 +271,7 @@ const err = (message: string) => ({ ok: false, data: null, page: null, error: { 
 
 /** `/api/live/*`（前缀已去掉）：POST start、GET <id>/events、POST <id>/stop */
 export async function handleLive(req: IncomingMessage, res: ServerResponse) {
-  const parts = new URL(req.url ?? '/', 'http://localhost').pathname.split('/').slice(1)
+  const parts = new URL((req.url ?? '/').replace(/^\/+/, '/'), 'http://localhost').pathname.split('/').slice(1)
   try {
     if (req.method === 'POST' && parts.length === 1 && parts[0] === 'start') {
       return sendJson(res, 200, { ok: true, id: startLive(await readBody(req)) })

@@ -3,7 +3,6 @@ import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import type { CatbusError, Live, LiveEvent } from '@/api/types'
 import { getLive } from '@/api/extras'
 import { listLiveHistory } from '@/api/live'
-import { mockLiveEvent } from '@/api/mock/live'
 import { isDemo } from './source'
 import { useDiscoverStore } from './discover'
 import { closeOverlays, liveRoute, parseLivePath, type LiveRoute } from './route'
@@ -192,6 +191,8 @@ export const useLiveStore = defineStore('live', () => {
     void loadHistory(id, p, r)
     const ms = duration.value ? Number(duration.value) * 1000 : 0
     if (isDemo()) {
+      const { mockLiveEvent } = await import('@/api/mock/live')
+      if (id !== run) return
       status.value = 'live'
       const tick = () => {
         if (id !== run) return

@@ -13,6 +13,7 @@ import { useLoginStore } from '@/stores/login'
 import { gsap, prefersReducedMotion } from '@/composables/motion'
 import { useSourceStore } from '@/stores/source'
 import { errorDetail, errorTitle } from '@/i18n/errors'
+import { imgSrc } from '@/api/client'
 
 /** 登录弹窗：登录方式来自 catbus 注册表（AGENTS.md 7.9），凭证经 bridge 交给 catbus 落盘 */
 const emit = defineEmits<{ success: [account: Account] }>()
@@ -68,6 +69,8 @@ let callTimer = 0
 const qr = ref<QrSession | null>(null)
 let pollTimer = 0
 let resendTimer = 0
+/** Race-condition guard: incremented in reset() and startQr() to detect stale async results */
+let reqCounter = 0
 
 const panel = ref<HTMLElement>()
 const successIcon = ref<HTMLElement>()
@@ -100,6 +103,7 @@ const QR_FINDERS = [
 const methodOptions = computed(() => (info.value?.methods ?? []).map((m) => ({ value: m, label: METHOD_LABEL[m] })))
 
 function reset() {
+  reqCounter++
   stopQr()
   error.value = null
   sent.value = null
@@ -119,7 +123,7 @@ async function load() {
   reset()
   // 默认不指定账号名，由 catbus --auto-bind 按登录的用户选账号（同一用户刷新、新用户新增）
   previous.value = dialog.account
-  account.value = ''
+  account.value = dialog.account ?? ''
   if (demo.value) return
   try {
     info.value = await loginApi.methods(dialog.platform)
@@ -146,11 +150,17 @@ async function startQr() {
   stopQr()
   error.value = null
   busy.value = true
+  const myReq = ++reqCounter
   try {
-    const s = (await loginApi.start({ platform: dialog.platform, method: 'qrcode', account: account.value || undefined })) as QrSession
+    const s = (await loginApi.start({ platform: dialog.platform, method: 'qrcode', account: account.value || previous.value || undefined })) as QrSession
+    if (myReq !== reqCounter || !dialog.open || method.value !== 'qrcode') {
+      void loginApi.cancel(s.id)
+      return
+    }
     qr.value = s
     pollTimer = window.setInterval(pollQr, 1500)
   } catch (e) {
+    if (myReq !== reqCounter) return
     error.value = { code: 'BRIDGE', message: (e as Error).message, hint: null, detail: null }
   } finally {
     busy.value = false
@@ -534,7 +544,7 @@ const isMteam = computed(() => dialog.platform === 'mteam')
               <p class="qr-msg">
                 <template v-if="!error">
                   <CatbusLoader v-if="!qr?.qrcode" :size="14" />
-                  <span>{{ qr?.message ?? t('login.qrcode.loading') }}</span>
+                  <span>{{ qr?.scanned ? t('login.qrcode.scanned') : !qr?.qrcode ? t('login.qrcode.loading') : (qr.message ?? '') }}</span>
                 </template>
               </p>
               <GlassButton v-if="qr?.qrcode" tone="quiet" size="sm" class="link" @click="startQr"><RefreshCw :size="13" />{{ t('login.qrcode.refresh') }}</GlassButton>
@@ -561,7 +571,7 @@ const isMteam = computed(() => dialog.platform === 'mteam')
               <template v-else-if="method === 'sms' && voice && voiceShown">
                 <div class="voice" aria-live="polite">
                   <div class="voice-who">
-                    <img v-if="voice.user.avatar && !brokenAvatar.has(voice.user.id)" class="avatar" :src="voice.user.avatar" alt="" referrerpolicy="no-referrer" @error="brokenAvatar.add(voice.user.id)" />
+                    <img v-if="voice.user.avatar && !brokenAvatar.has(voice.user.id)" class="avatar" :src="imgSrc(voice.user.avatar)" alt="" referrerpolicy="no-referrer" @error="brokenAvatar.add(voice.user.id)" />
                     <span v-else class="avatar placeholder"><UserRound :size="18" /></span>
                     <span class="user-text">
                       <span class="user-name">{{ voice.user.name || t('login.user.noName') }}</span>
@@ -612,7 +622,7 @@ const isMteam = computed(() => dialog.platform === 'mteam')
                 <ul class="users" role="list">
                   <li v-for="u in users" :key="u.id">
                     <button type="button" class="user" :disabled="busy" :aria-busy="picking === u.id" @click="pick(u)">
-                      <img v-if="u.avatar && !brokenAvatar.has(u.id)" class="avatar" :src="u.avatar" alt="" referrerpolicy="no-referrer" @error="brokenAvatar.add(u.id)" />
+                      <img v-if="u.avatar && !brokenAvatar.has(u.id)" class="avatar" :src="imgSrc(u.avatar)" alt="" referrerpolicy="no-referrer" @error="brokenAvatar.add(u.id)" />
                       <span v-else class="avatar placeholder"><UserRound :size="18" /></span>
                       <span class="user-text">
                         <span class="user-name">{{ u.name || t('login.user.noName') }}</span>
@@ -664,7 +674,7 @@ const isMteam = computed(() => dialog.platform === 'mteam')
                 </template>
               </template>
 
-              <details v-if="!users" class="advanced">
+              <details v-if="!users" class="advanced" :open="!!dialog.account || undefined">
                 <i18n-t keypath="login.account.saveAs" tag="summary">
                   <template #account><span class="mono">{{ account || t('login.account.auto') }}</span></template>
                 </i18n-t>

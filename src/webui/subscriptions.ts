@@ -103,7 +103,11 @@ function save() {
   }
   const tmp = `${file()}.${process.pid}.tmp`
   writeFileSync(tmp, JSON.stringify(s), { mode: 0o600 })
-  renameSync(tmp, file())
+  try {
+    renameSync(tmp, file())
+  } catch {
+    // transient rename failure (e.g. another process); data is in tmp, will retry on next save
+  }
 }
 
 /** 服务启动时调用：读订阅并开始定时检查 */
@@ -112,12 +116,15 @@ export function initSubs() {
   timer ??= setInterval(() => void tick().catch(() => {}), TICK_MS)
   timer.unref?.()
 }
+export function stopSubs() {
+  if (timer) clearInterval(timer)
+  timer = undefined
+}
 /** 测试用：丢掉内存里的状态 */
 export function resetSubsForTest() {
   store = null
   running = null
-  if (timer) clearInterval(timer)
-  timer = undefined
+  stopSubs()
 }
 
 // ---------- 校验 ----------
@@ -154,7 +161,8 @@ export async function addSub(body: unknown): Promise<Sub> {
   }
   const label = b.label == null || b.label === '' ? query : str(b.label, 100, '名称')
   const acc = account(b.account)
-  const cap = (await caps())[platform]
+  const allCaps = await caps()
+  const cap = Object.hasOwn(allCaps, platform) ? allCaps[platform] : undefined
   if (!cap || !(kind === 'keyword' ? cap.search : cap.author)) throw new SubsError('这个平台不支持这种订阅')
   const s = load()
   const dup = s.subs.find((x) => x.platform === platform && x.kind === kind && x.query === query)
@@ -198,7 +206,7 @@ export function markRead(id: unknown): Sub {
 
 export function resume(platform: unknown): boolean {
   const s = load()
-  if (typeof platform !== 'string' || !s.paused[platform]) return false
+  if (typeof platform !== 'string' || !Object.hasOwn(s.paused, platform)) return false
   delete s.paused[platform]
   // 恢复后马上检查这个平台到期的订阅
   save()
@@ -210,17 +218,32 @@ export function resume(platform: unknown): boolean {
 export async function checkArgv(sub: Sub): Promise<string[]> {
   const argv = [sub.platform, sub.kind === 'keyword' ? 'item' : 'user', sub.kind === 'keyword' ? 'search' : 'items']
   if (sub.account) argv.push('-a', sub.account)
-  if (sub.kind === 'keyword' && (await caps())[sub.platform]?.sort?.includes('latest')) argv.push('--sort', 'latest')
+  const allCaps = await caps()
+  const cap = Object.hasOwn(allCaps, sub.platform) ? allCaps[sub.platform] : undefined
+  if (sub.kind === 'keyword' && cap?.sort?.includes('latest')) argv.push('--sort', 'latest')
   argv.push('--limit', LIMIT, '--', sub.query)
   return argv
 }
 
 const schedule = (sub: Sub) => (sub.next_check = now() + INTERVAL_MS + Math.floor(random() * JITTER_MS))
 
+/** In-flight check deduplication per sub.id */
+const inflight = new Map<string, Promise<Sub>>()
+
 /** 检查一条；返回检查后的订阅 */
 export async function checkSub(sub: Sub): Promise<Sub> {
+  const existing = inflight.get(sub.id)
+  if (existing) return existing
+  const p = doCheckSub(sub).finally(() => {
+    if (inflight.get(sub.id) === p) inflight.delete(sub.id)
+  })
+  inflight.set(sub.id, p)
+  return p
+}
+
+async function doCheckSub(sub: Sub): Promise<Sub> {
   const s = load()
-  if (s.paused[sub.platform]) throw new SubsError('这个平台遇到风控，订阅已暂停', 409)
+  if (Object.hasOwn(s.paused, sub.platform)) throw new SubsError('这个平台遇到风控，订阅已暂停', 409)
   let env: { ok?: boolean; data?: unknown; error?: { code?: string; detail?: { verify_url?: unknown } | null } | null }
   try {
     env = JSON.parse(await runner(await checkArgv(sub)))
@@ -273,7 +296,7 @@ export function tick(): Promise<void> {
   const p = (async () => {
     for (;;) {
       const s = load()
-      const due = s.subs.filter((x) => x.next_check <= now() && !s.paused[x.platform]).sort((a, b) => a.next_check - b.next_check)[0]
+      const due = s.subs.filter((x) => x.next_check <= now() && !Object.hasOwn(s.paused, x.platform)).sort((a, b) => a.next_check - b.next_check)[0]
       if (!due) break
       await checkSub(due)
     }
@@ -306,7 +329,7 @@ const ok = (data: unknown) => ({ ok: true, data, page: null, error: null })
 
 /** `/api/subs/*`（前缀已去掉） */
 export async function handleSubs(req: IncomingMessage, res: ServerResponse) {
-  const path = new URL(req.url ?? '/', 'http://localhost').pathname
+  const path = new URL((req.url ?? '/').replace(/^\/+/, '/'), 'http://localhost').pathname
   try {
     if (path === '/' || path === '') {
       if (req.method !== 'GET') return sendJson(res, 405, fail('只接受 GET'))

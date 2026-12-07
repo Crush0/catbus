@@ -5,10 +5,12 @@
   "clear": "끝난 기록 지우기",
   "empty": "아직 다운로드가 없어요. 카드를 선택한 뒤 다운로드를 누르세요.",
   "note": "파일은 브라우저가 저장해요. 위치는 브라우저의 다운로드 목록에서 확인하세요",
+  "desktopNote": "파일은 다운로드/catbus 폴더에 저장됩니다",
   "batch": {
     "title": "{platform} · {n}개",
     "progress": "다운로드 중 {done}/{total}",
     "delivered": "브라우저로 전달됨",
+    "savedDesktop": "저장됨",
     "failed": "{n}개 실패",
     "expired": "{n}개 파일 만료됨",
     "finished": "완료됨"
@@ -20,7 +22,8 @@
     "failed": "다운로드 실패",
     "expired": "파일이 만료됐어요. 다시 다운로드하세요",
     "downloaded": "다운로드됨 · 파일 {n}개",
-    "delivered": "브라우저로 전달됨 · 파일 {n}개"
+    "delivered": "브라우저로 전달됨 · 파일 {n}개",
+    "savedDesktop": "저장됨 · 파일 {n}개"
   },
   "action": {
     "verify": "인증하기",
@@ -30,12 +33,14 @@
     "redownloadExpired": "만료된 항목 다시 다운로드",
     "resave": "다시 저장",
     "resaveBatch": "이 묶음 다시 저장",
+    "openFolder": "폴더 열기",
     "remove": "기록 삭제",
     "cancelRemove": "취소하고 기록 삭제",
     "removeBatch": "이 묶음 기록 삭제"
   },
   "toast": {
     "done": "다운로드 완료. 브라우저로 전달해 저장했어요",
+    "doneDesktop": "다운로드 완료, Downloads/catbus에 저장됨",
     "saved": "브라우저로 전달해 저장했어요",
     "demoXlsx": "데모 모드에서는 Excel을 만들지 않아 JSON 파일로 저장했습니다"
   },

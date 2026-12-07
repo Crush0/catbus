@@ -19,6 +19,8 @@ import MteamFilters from '@/components/mteam/MteamFilters.vue'
 import { usePageSections } from '@/composables/sections'
 import { useHistoryStore } from '@/stores/history'
 import ThemeToggle from '@/components/ThemeToggle.vue'
+import { toast } from '@/stores/toast'
+import { errorText } from '@/api/client'
 import SelectionActions from '@/components/SelectionActions.vue'
 import DownloadCenter from '@/components/DownloadCenter.vue'
 import MasonryGrid from '@/components/MasonryGrid.vue'
@@ -118,7 +120,7 @@ async function downloadSelected() {
     void flyItems(picked, from)
     sel.none()
   } catch (e) {
-    alert((e as Error).message)
+    toast(errorText(e), 3200)
   }
 }
 

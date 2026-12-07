@@ -79,14 +79,21 @@ function onKey(e: KeyboardEvent) {
 const onScroll = (e: Event) => {
   if (target.value && !bp.phone && !root.value?.contains(e.target as Node)) local.closeMenu()
 }
-addEventListener('pointerdown', onDown, true)
-addEventListener('keydown', onKey, true)
-addEventListener('scroll', onScroll, true)
-onBeforeUnmount(() => {
+function attachListeners() {
+  addEventListener('pointerdown', onDown, true)
+  addEventListener('keydown', onKey, true)
+  addEventListener('scroll', onScroll, true)
+}
+function detachListeners() {
   removeEventListener('pointerdown', onDown, true)
   removeEventListener('keydown', onKey, true)
   removeEventListener('scroll', onScroll, true)
+}
+watch(target, (v) => {
+  if (v) attachListeners()
+  else detachListeners()
 })
+onBeforeUnmount(detachListeners)
 </script>
 
 <template>

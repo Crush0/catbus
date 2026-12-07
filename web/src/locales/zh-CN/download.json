@@ -5,10 +5,12 @@
   "clear": "清空已结束的记录",
   "empty": "还没有下载。选中卡片后点下载即可。",
   "note": "文件由浏览器保存，位置看浏览器的下载列表",
+  "desktopNote": "文件保存在系统「下载/catbus」文件夹",
   "batch": {
     "title": "{platform} · {n} 条",
     "progress": "下载中 {done}/{total}",
     "delivered": "已交给浏览器",
+    "savedDesktop": "已保存",
     "failed": "{n} 条失败",
     "expired": "{n} 条文件已过期",
     "finished": "已结束"
@@ -20,7 +22,8 @@
     "failed": "下载失败",
     "expired": "文件已过期，请重新下载",
     "downloaded": "已下载 · {n} 个文件",
-    "delivered": "已交给浏览器 · {n} 个文件"
+    "delivered": "已交给浏览器 · {n} 个文件",
+    "savedDesktop": "已保存 · {n} 个文件"
   },
   "action": {
     "verify": "去验证",
@@ -30,12 +33,14 @@
     "redownloadExpired": "重新下载过期的",
     "resave": "重新保存",
     "resaveBatch": "重新保存这一批",
+    "openFolder": "打开文件夹",
     "remove": "删除记录",
     "cancelRemove": "取消并删除记录",
     "removeBatch": "删除这一批记录"
   },
   "toast": {
     "done": "下载完成，已交给浏览器保存",
+    "doneDesktop": "下载完成，已保存到 Downloads/catbus",
     "saved": "已交给浏览器保存",
     "demoXlsx": "演示模式不生成 Excel，已改为 JSON 文件"
   },

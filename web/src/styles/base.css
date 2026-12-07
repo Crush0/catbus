@@ -7,6 +7,8 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair) transparent;
 }
 
 html,
@@ -38,6 +40,43 @@ body {
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+button,
+label,
+select,
+summary,
+kbd,
+nav,
+.sidebar,
+.lg-btn,
+.lg-split,
+[role='button'],
+[role='tab'],
+[role='tablist'],
+[role='switch'],
+[role='radiogroup'],
+[role='radio'],
+[role='listbox'],
+[role='option'],
+[role='menu'],
+[role='menuitem'],
+[role='menuitemcheckbox'],
+[role='combobox'],
+[role='toolbar'] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable='true'],
+pre,
+code {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 button,

@@ -1,7 +1,9 @@
-import { mockUser, mockUserItems } from './mock/author'
 import type { Envelope, Item, User, UserRef } from './types'
 import { isDemo } from '@/stores/source'
 import { call } from './client'
+
+/** 演示数据按需加载 */
+const demoAuthor = () => import('./mock/author')
 
 /**
  * 作者页（AGENTS.md 7.9「作者页」）：`user get` 取作者、`user items` 取作品（分页）。
@@ -18,6 +20,7 @@ export async function getUser(
 ): Promise<Envelope<User>> {
   if (isDemo()) {
     await new Promise((r) => setTimeout(r, 500))
+    const { mockUser } = await demoAuthor()
     return mockUser(platform, user, hint)
   }
   const argv = [platform, 'user', 'get', user]
@@ -33,6 +36,7 @@ export async function listUserItems(
   const limit = opts.limit ?? 20
   if (isDemo()) {
     await new Promise((r) => setTimeout(r, 650))
+    const { mockUserItems } = await demoAuthor()
     return mockUserItems(platform, user, Number(opts.cursor ?? 0), limit, opts.hint)
   }
   const argv = [platform, 'user', 'items', user]

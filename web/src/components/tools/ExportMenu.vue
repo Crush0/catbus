@@ -23,10 +23,6 @@ function pick(f: ExportFormat) {
   emit('pick', f)
   emit('close')
 }
-watch(
-  () => props.open,
-  (v) => v && void nextTick(() => root.value?.querySelector<HTMLElement>('button')?.focus()),
-)
 const onDown = (e: PointerEvent) => {
   if (props.open && !root.value?.contains(e.target as Node) && !props.anchor?.contains(e.target as Node)) emit('close')
 }
@@ -36,12 +32,26 @@ const onKey = (e: KeyboardEvent) => {
     emit('close')
   }
 }
-addEventListener('pointerdown', onDown, true)
-addEventListener('keydown', onKey, true)
-onBeforeUnmount(() => {
+function attachListeners() {
+  addEventListener('pointerdown', onDown, true)
+  addEventListener('keydown', onKey, true)
+}
+function detachListeners() {
   removeEventListener('pointerdown', onDown, true)
   removeEventListener('keydown', onKey, true)
-})
+}
+watch(
+  () => props.open,
+  (v) => {
+    if (v) {
+      attachListeners()
+      void nextTick(() => root.value?.querySelector<HTMLElement>('button')?.focus())
+    } else {
+      detachListeners()
+    }
+  },
+)
+onBeforeUnmount(detachListeners)
 </script>
 
 <template>

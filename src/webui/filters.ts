@@ -93,10 +93,10 @@ export function platformFilters(): Promise<Record<string, PlatformFilters>> {
       if (!web || web === 'planned') continue
       const cmd = web.commands.get('item search')
       const entry: PlatformFilters = { search: cmd?.status === 'implemented', sort: null, type: null, time: null, kind: null, order: null, author: false, related: web.commands.get('item related')?.status === 'implemented', suggest: web.commands.get('keyword suggest')?.status === 'implemented', hot: web.commands.get('keyword hot')?.status === 'implemented', comments: web.commands.get('comment list')?.status === 'implemented', mine: [], subtitles: false, danmaku: false, media: false, live: false, liveGet: false, liveMedia: false, liveList: false, liveSearch: false, liveCategories: false, liveGifts: false, liveRank: false, liveProducts: false, liveReplays: false, liveHistory: false, inbox: { notices: false, count: false, messages: false } }
-      for (const k of FILTERS) entry[k] = cmd ? enumValues(cmd.options[k]) : null
+      for (const k of FILTERS) entry[k] = cmd?.status === 'implemented' ? enumValues(cmd.options[k]) : null
       const feed = web.commands.get('feed list')
       entry.kind = feed?.status === 'implemented' ? enumValues(feed.options.kind) : null
-      entry.order = cmd ? enumValues(cmd.options.orderBy) : null
+      entry.order = cmd?.status === 'implemented' ? enumValues(cmd.options.orderBy) : null
       entry.author = ['user get', 'user items'].every((k) => web.commands.get(k)?.status === 'implemented')
       const done = (k: string) => web.commands.get(k)?.status === 'implemented'
       entry.subtitles = done('item subtitles')

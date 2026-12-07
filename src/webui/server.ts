@@ -4,6 +4,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
 import { extname, join, resolve, sep } from 'node:path'
+import { pipeline } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import { writeFileAtomic } from '../core/fsutil.js'
 import { catbusHome, packageJson } from '../core/paths.js'
@@ -146,7 +147,7 @@ export function serveStatic(req: IncomingMessage, res: ServerResponse, dir = APP
   const hashed = file.startsWith(join(root, 'assets') + sep)
   res.setHeader('cache-control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache')
   if (req.method === 'HEAD') return void res.end()
-  createReadStream(file).on('error', () => res.destroy()).pipe(res)
+  pipeline(createReadStream(file), res, () => {})
 }
 
 function safeEqual(a: string, b: string): boolean {
@@ -177,6 +178,8 @@ export interface Access {
   /** 不为 null 时启用访问令牌 */
   token: string | null
   port: number
+  /** 监听的主机名（用于 hostname 校验） */
+  host?: string
   /** 演示模式：没有可保护的数据（/api/* 全部拒绝），不校验 Host、不要令牌 */
   demo?: boolean
 }
@@ -190,15 +193,26 @@ export interface Access {
 export function guard(req: IncomingMessage, res: ServerResponse, access: Access): boolean {
   if (access.demo) return false
   const hostname = requestHostname(req)
+  if (!hostname) {
+    text(res, 421, 'Host 不合法')
+    return true
+  }
   if (!access.token) {
-    if (!hostname || !isLoopback(hostname)) {
+    if (!isLoopback(hostname)) {
       text(res, 421, 'Host 不合法')
       return true
     }
     return false
   }
+  // non-wildcard host binding: only allow the bound host or loopback
+  if (access.host && access.host !== '0.0.0.0' && access.host !== '::') {
+    if (hostname !== access.host.toLowerCase() && !isLoopback(hostname)) {
+      text(res, 421, 'Host 不合法')
+      return true
+    }
+  }
   const name = `catbus_webui_${access.port}`
-  const url = new URL(req.url ?? '/', 'http://localhost')
+  const url = new URL((req.url ?? '/').replace(/^\/+/, '/'), 'http://localhost')
   const given = url.searchParams.get('token')
   if (given != null) {
     if (!safeEqual(given, access.token)) {
@@ -226,7 +240,7 @@ export function guard(req: IncomingMessage, res: ServerResponse, access: Access)
  */
 export function demoRedirect(req: IncomingMessage, res: ServerResponse): boolean {
   if (req.method !== 'GET' && req.method !== 'HEAD') return false
-  const url = new URL(req.url ?? '/', 'http://localhost')
+  const url = new URL((req.url ?? '/').replace(/^\/+/, '/'), 'http://localhost')
   if (extname(url.pathname) || url.searchParams.has('demo')) return false
   const rest = url.search.replace(/^\?/, '')
   res.statusCode = 302
@@ -246,6 +260,7 @@ export interface Started {
   server: Server
   port: number
   token: string | null
+  close: () => void
 }
 
 /** 启动服务；端口被占用等错误原样抛出（code 为 EADDRINUSE 等） */
@@ -253,19 +268,33 @@ export function startServer(opts: ServeOptions): Promise<Started> {
   // 演示模式不需要令牌：bridge 拒绝全部 /api/*，碰不到任何账号
   const token = opts.demo || isLoopback(opts.host) ? null : newToken()
   const bridge = createBridge({ demo: opts.demo })
-  const access: Access = { token, port: opts.port, demo: opts.demo }
+  const access: Access = { token, port: opts.port, host: opts.host, demo: opts.demo }
+  const version = packageJson().version
   const server = createServer((req, res) => {
     res.setHeader('referrer-policy', 'no-referrer')
-    if ((req.url ?? '').split('?')[0] === HEALTH) {
+    if ((req.url ?? '').replace(/^\/+/, '/').split('?')[0] === HEALTH) {
       // 只给本机看：不需要令牌，但只回复 pid 和版本
+      if (!isLoopback(requestHostname(req) ?? '')) return text(res, 403, '禁止访问')
       res.setHeader('content-type', 'application/json; charset=utf-8')
-      return void res.end(JSON.stringify({ ok: true, pid: process.pid, version: packageJson().version }))
+      return void res.end(JSON.stringify({ ok: true, pid: process.pid, version }))
     }
     if (guard(req, res, access)) return
     if (bridge(req, res)) return
     if (opts.demo && demoRedirect(req, res)) return
     serveStatic(req, res)
   })
+  let cleaned = false
+  const cleanup = () => {
+    if (cleaned) return
+    cleaned = true
+    bridge.cleanup()
+  }
+  const origClose = server.close.bind(server)
+  server.close = ((cb?: (err?: Error) => void) => {
+    cleanup()
+    return origClose(cb)
+  }) as typeof server.close
+  server.on('close', cleanup)
   return new Promise((resolvePromise, reject) => {
     server.once('error', reject)
     server.listen(opts.port, opts.host, () => {
@@ -273,7 +302,7 @@ export function startServer(opts: ServeOptions): Promise<Started> {
       const addr = server.address()
       const port = typeof addr === 'object' && addr ? addr.port : opts.port
       access.port = port
-      resolvePromise({ server, port, token })
+      resolvePromise({ server, port, token, close: cleanup })
     })
   })
 }

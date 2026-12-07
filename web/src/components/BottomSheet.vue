@@ -369,7 +369,7 @@ const panelStyle = computed(() =>
 /* 打开时锁住页面滚动（发现页的滚动容器是 .discover） */
 :global(html.bs-locked),
 :global(html.bs-locked body),
-:global(html.bs-locked .discover) {
+:global(html.bs-locked main) {
   overflow: hidden !important;
 }
 </style>
