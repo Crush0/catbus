@@ -295,3 +295,27 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+  封印密钥主攻（M-MINT2 Phase 1 第六轮，2026-12-07，纯主机 unidbg，对 catbus 无代码改动）：
+    目标收窄为「在 unidbg（主机 JVM）里补齐 Android 会话态、打通 dynse，再对 ALGV1 四表挂表读
+    hook 抓身份区 key 材料」。纪律：纯主机，0 设备 / 0 手动 dav / 0 发码。结论与边界（全文见
+    rea-work/dewu/UNIDBG.md「M-MINT2 Phase 1 第六轮取证」，产物 extract/mint2r2/r6/）：
+    - dynse 主机打通（✅）：上一棒 unidbg 直调 dynse 返回 null 的唯一根因是 harness 只桩了 *静态*
+      ActivityThread.getApplication()，而 dynse 调的是 *实例* 方法 → AbstractJni 抛
+      UnsupportedOperationException。补实例 getApplication/currentApplication + PackageManager /
+      ContentResolver / getPackageName / Settings.Secure.getString 等桩后，dynst→dynp→dynka→dynkr→
+      dynse 在 unidbg 跑通，dynse code=0；喂真实 blob（r14 3947B / r4 Bb_boot 3522B）产出的帧
+      magic(=DYN_DATA1_MAGIC)/版本/sid(ASCII)/counter 与真实帧一致，身份区熵 7.93、16B 重复块 0，
+      nnTR 尾段用 nnTR6H4zPGvbzEPA 解出 nifct\x1c…\x1dtdme2\x1c… —— 与真实帧密码学同形态。
+    - 表读 hook 生效、但 ALGV1 四表被证伪（★）：unidbg 页级 ReadHook（无 frida 的 RASP 冲突）挂在
+      sbox@0x1af080 / key_obf@0x1af180 / key_mask@0x1af1b0 / key_offset@0x1af1d0 所在页；dynse 期间
+      命中 12 次读全部落在 0x1b0f7x / 0x1b14xx / 0x1b1cxx 等字符串/状态区，四表 canonical 地址读 0 次
+      ⇒「ALGV1 四表 = 身份区 cipher」在封印路径上不成立。读热点集中在运行时重定位的工作缓冲区
+      （模块之上 0x1254xxxx~0x125xxxxx：SDK 内部 ncv\x1c… 序列化上下文 / nnTR 尾段明文 / dynse 入参 P）。
+    - 身份区定性（★）：不是 P 的纯函数——同会话同 P 连续两次 dynse，身份区首尾全变、长度 ±1 B，
+      含每调用运行时状态（counter/时间戳）；P 有结构校验（改 early 字段或截断 → dynse code=-1）。
+      对 r6/r4/r5 身份区用模块内全部 16/24/32 字符 ASCII 串做 AES-128/192/256 × ECB/CBC/CTR 解密
+      0 命中 ⇒ 非标准 AES 组合。
+    - 裁决：本相位仍**未闭合**；身份区明文 P′ 与 key/IV 未捕获。即便 cipher 闭合，bssm 服务端
+      smid/bssm 设备绑定约束不变，纯 Node 铸造新设备注册对仍不可达（Format A / d=gk 复现仍需
+      device_faker，维持 auth mint 铸造工厂例外，AGENTS 5.11）。
