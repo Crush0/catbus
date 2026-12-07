@@ -295,3 +295,26 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+### 封印身份区密钥（M-MINT2 Phase 1，2026-12-07 第五轮，**未闭合**）
+
+设备取证（已授权，模拟器 + frida 纯 native hook；`dav` 0 手动请求、发码 0 发）后仍**无法**给出身份区
+（DYN_DATA1 帧内、nnTR 尾段之前那段）的纯 Node 复刻路径。留档事实，勿据此实现：
+
+- 帧结构 `4e687fb2dde25911 | 0001 | 32B(ASCII) sid | 00000000 | counter(1/2) | 身份区 | nnTR 尾段(560B)`，
+  header 50B。bootstrap（sk 空）与会话用**同 sid、同函数（dynse=libszstone sz+0xbec38）**，仅 counter 1/2。
+- **身份区不是「固定 key 的块密码作用在 `adi\x1c` 明文 blob 的字节级变换上」**（硬判据）：5 组原生
+  `(P=明文 blob, C=封印帧)` 里，P 跨样本有 9–200 个相同 16B 块，而对应身份区密文跨样本相同 16B 块**恒为 0**；
+  对照 nnTR 尾段（已知 AES-128-ECB，key `nnTR6H4zPGvbzEPA`）跨样本共 19–22 块 ⇒ 方法自检通过。
+  即身份区**必含每会话 key/IV 或帧内每会话随机量**（CTR/CBC+nonce 或自研 ALGV1）。
+- 帧 magic `DYN_DATA1_MAGIC` 指向 ALGV1 自研套件。ALGV1 四表（`libszstone` 静态，已逐字节核对）：
+  `sbox@0x1af080`(256B 置换)、`key_obf@0x1af180`(48B=3×16)、`key_mask@0x1af1b0`(32B=2×16)、
+  `key_offset@0x1af1d0`(16B 偏移表)。**四表在代码区没有任何 adrp/movz 直接引用**（171,484 条指令 0 命中），
+  地址只作为 packer 表指针/GOT 初值各出现 1 次 ⇒ 经间接寻址，纯静态无法定位消费函数。
+- 运行时表读点未取得：`MemoryAccessMonitor`（表页 mprotect+SIGSEGV）与 App 自装 RASP/SIGSEGV 冲突而卡死；
+  Frida 17.26.4 无硬件 watchpoint API。unidbg 直调 `dynse` 因缺 Android 上下文（`ActivityThread.getApplication()`）
+  返回 null，未打通。
+- 结论：身份区算法/key **未还原**，**不实现**。`key` 来源判为**每会话材料**（但无法区分每会话随机 key 与固定 key+nonce）。
+  另有 bssm 服务端设备绑定约束（服务端按 smid/bssm 绑系统级稳定 id，主机不可造），同前。
+- 复算/取证全文：`/Users/ytc/Desktop/rea-work/dewu/UNIDBG.md`「M-MINT2 Phase 1 第五轮取证」+
+  `/Users/ytc/Desktop/rea-work/dewu/extract/mint2r2/r5/`（`analysis-r5.*`、`algv1-xref.*`、`ident-tuples.json`、`events-*.jsonl`、hook 脚本）。
