@@ -295,3 +295,17 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+  封印取证进展（2026-12-07，Phase 1 第三轮，设备取证例外，产物零设备）：本轮实测更正两处旧记，
+  并固化 `extract/mint2r2/`（详见 `UNIDBG.md`「M-MINT2 Phase 1 第三轮取证」）：
+    - DynSessionJni.dynse(long, byte[], bool, bool, bool) 的 byte[] 入参是**明文** `adi\x1c`
+      身份 blob（含 ifaid/uuid/bssm/sk/ltoken/机型指纹），不是密文；
+    - dynse 返回（DynSealResult 的 byte[]）是密封 dyn 帧 `4e687fb2…`，且经 SSL_write 抓到的会话
+      `/call` body = base64url(该返回)，逐字节吻合——即 dynse 输出就是该次 /call 请求体；
+    - dav.dewu.com 的 `/call`（bootstrap 与会话）在 libssl 上可抓明文（推翻「自研 TLS 抓不到」的记法）；
+    - **bootstrap 封印 ≠ dynse**：bootstrap body ≤ dynse 之前产出，结构为 `64 字符 ASCII 前缀
+      + 身份区 + nnTR 尾段`；其身份区明文未拿到。
+  封印「身份段」仍未闭合：身份区（2719/3100/3106B）高熵（~7.94）、16B 重复块 0、与捕获明文 blob
+  的 16B 块 0 命中、已知 key（nnTR / szT0ken… / d245… / xtJB…）全不匹配 ⇒ 封印在加密前另有一层
+  规范化，且 key 仍属运行时未闭合环节。尾段（`nnTR6H4zPGvbzEPA`，AES-128-ECB）保持闭合。
+  结论：`auth mint` 维持 AGENTS 5.11 的铸造工厂例外；纯 Node 零设备铸造仍不可达。
