@@ -295,3 +295,18 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+  M-MINT2 封印取证补正（2026-12-07，离线复核，0 网络 0 设备）:
+    ① 导出名 AES_128_ECB_PKCS5Padding_Encrypt（历史记为 core@0x6ed8）在
+    lib/arm64-v8a/libdewuhelper.so，不在 libszstone；运行时真参是 canonical 签名文本
+    （loginTokenplatformandroidtimestamp…uuid…），key 槽 d245a0ba8d678a61，属签名链，
+    与 bootstrap /call 的 3311B 封印无关。
+    ② libszstone 内 bl 0xadff0 共 5 处：0x1611b0（配置段，key 槽 0x18bf68 运行时=xtJB96i3HR1AcDQA）、
+    0x16d59c / 0xcaa3c / 0xcbaf8（11B 小缓冲，每次启动随机会话 key）、0xdd4b4（556B 尾段，
+    同一 key 槽运行时=nnTR6H4zPGvbzEPA）。0x18bf68 静态是绝对指针槽，不是固定 key 字符串。
+    ③ 封印至少两段：尾段 [2767,3310]（34 块）用 AES-128-ECB + nnTR6H4zPGvbzEPA 可解，
+    明文是 nifct\x1c2\x1dnect…（分隔符 \x1c\x32\x1d）；身份段 [63,2766]（2704B）不是
+    ECB/CBC/CTR/OFB/CFB，也非 ChaCha20/Salsa20/RC4/压缩流，头部派生 key 与哈希派生 key 全 0 命中。
+    ④ 当前版本 live POST /call 的 body 是 4e687fb2dde25911 开头的 dyn 会话帧（带 sk=/ltoken=），
+    不是 d=gk bootstrap 封印；dyn 帧尾段与静态封印尾段同 key，身份段仍未解。
+    身份段 key 未拿到前不可合成含新 ifaid 的 E(P_new)，auth mint 维持铸造工厂路线。
