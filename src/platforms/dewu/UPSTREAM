@@ -295,3 +295,35 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+  封印密钥与握手链路定案（2026-12-08，纯主机 unidbg，0 设备；M-MINT2 Phase 1 R7–R9）：
+    此前记的「封印算法在 GameVMP VM 内未闭合」已翻案——封印链与握手都在 libszstone 内，
+    全部是标准密码学原语，不含 VM 私有变换。纯 Node 可逐字节复现整条 cipher 链：
+
+      - 尾段（nnTR）：AES-128-ECB，key = "nnTR6H4zPGvbzEPA"（明文常量，R2/R3）。
+      - 握手（dynkr，服务端 /da/ka 协商）：标准 X25519。
+          客户端 dynka 生成临时私钥 sk（下行 payload 带 pb=nc）：
+            pb = X25519(sk, 9)            # 基点 u=9
+            nc = 客户端 nonce（可自选 32B）= A   # = K′ 前 32B
+          dynkr 收到服务端 (pbS, ns) 后：
+            x  = X25519(sk, pbS)          # 握手共享值
+      - 密钥派生（HKDF-SHA256，标签族 fp-v1）：
+            K′  = A(=nc) ‖ ns             # 64B，恰为 HMAC 块长
+            PRK = HMAC-SHA256(K′, x)
+            KEY(c2s)   = HKDF-Expand(PRK, "fp-v1/key/c2s",   32)
+            NONCE(c2s) = HKDF-Expand(PRK, "fp-v1/nonce/c2s", 32)   # 身份区用其前 4B
+            KEY(s2c)/NONCE(s2c) 同理（"fp-v1/key/s2c" / "fp-v1/nonce/s2c"）
+      - 身份区：AES-256-CTR(KEY(c2s), nonce = NONCE(c2s) ‖ 00000000 00000001)，明文 = zlib(序列化上下文)。
+
+    证据（libszstone 相对偏移，unidbg 实测）：KEX 核心 `0x14fbe4`(out, sk, u)→`0x14fc34`（X25519
+    ladder），dynka 端 `0x14ee34`(dst,sk) 用基点 u=9（常量 rel `0x1bfc0`）；dynkr 端 `0x14eedc`
+    算 X25519(sk,pbS) 后做「32B 非全零」校验；KDF 为 SHA-256(`0x151ffc`)/HMAC/HKDF。
+    复现：`node <rea-work>/dewu/extract/mint2r2/r9/verify-full.mjs`（纯 Node，端到端 AES-256-CTR
+    == 模拟器输出缓冲，inflate 得明文）。
+
+    对 dewu 移植的含义（更新前述「封印算法在 GameVMP VM 内未闭合」）：
+      - 握手无需设备/VM：客户端可自选 sk/nc，服务端只需回 pbS/ns；A、x 纯 Node 可造。
+      - 纯 Node 铸造**注册对**的 cipher 层门槛已清空；剩余门槛只剩 protocol 层：
+        ① 服务端 `bssm` 设备绑定（新 uuid×sz_sk 注册对仍要过服务端校验）；
+        ② 封印帧装配层补全（offset 704 的 8B 字段 + 尾段拼装）以拼出完整可提交帧。
+      - 设备材料路径不变：`auth mint`/`auth import`/`auth rotate`（设备池）仍照旧。
