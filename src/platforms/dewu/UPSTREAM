@@ -295,3 +295,42 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+## 2026-12-07：身份区封印 cipher 闭合 = 标准 AES-256-CTR，key/IV 固定
+
+背景：得物「设备身份生成」链上，`dynse`（sz+0xbec38）产出的封印帧里有一段「身份区」密文
+（帧头 50B 之后、nnTR 尾段之前），历轮卡在「非 P 纯函数、非候选 key 的标准 AES」。本轮
+（M-MINT2 Phase 1 第七轮，纯主机 unidbg，0 设备/0 网络/0 发码）把它闭合了。
+
+方法（关键工具修正）：unidbg 默认的 unicorn v1 后端，`WriteHook`/`ReadHook` 对密集
+`str/stp` **只在每 ~1KB 采样一次**（实测连续 512 次 `str` 只回调 4 次），所以历轮 hook 抓不全写侧。
+改用 **unicorn2 后端**（`UNIDBG_BACKEND=unicorn2`，`Unicorn2Factory`）后逐次回调（512/512）。
+对齐 R6 结论：ALGV1 四表（0x1af080/180/1b0/1d0）在整个封印路径仍 0 读，R6 的证伪不受影响。
+
+结论：
+  1. 写身份区的指令 pc = **0xb41f0**（`strb`，逐字节 2708 次，lr=0xb41c8）；所在的
+     CTR 包装函数是 **0xb4138**（`(keyctx, counter, src, len, out)`，out=帧+50）；
+     AES 单块核心 **0xb3f98**；MixColumns **0xb4bc8**；AES-256 密钥扩展 **0xb3e4c**；
+     编排/调用点 **0xb38cc**（由帧装配 0xb9d50 调）。
+  2. 算法 = **标准 AES-256**（S-box@0x195220 = AES 标准 256B 置换；ShiftRows 规则吻合；
+     MixColumns 是 GF(2^8) xtime/0x1b；14 轮）配 **CTR 模式**：`out[i] = ks[i] ^ src[i]`，
+     `ks = AES-256-ECB(keyctx, counter)`。**不是**自定义 Feistel/ARX/置换网。
+  3. **key 固定**：32B = `8c86e3d65e9899db454bc641ef2dfb695c7345cd379b411c488388a9e45ceabe`
+     （`keyctx[0:32]`，即 240B schedule 的前 32B）。r14 / Bb_boot（不同入参）/ 换会话 sid
+     三组样本 key 全同。原始 key 在 `libszstone` 里搜不到（非明文常量，运行时派生；
+     生成函数本轮未定位）。
+  4. **IV/nonce 固定**：`c80d3349 00000000 00000001`，每 16B 块自增（big-endian 低 3 字节，
+     首块用 …00000002）。同样跨样本/换 sid 不变。⇒ key/IV 与 counter/时间戳/sid **无关系**。
+  5. 明文 = `zlib`（序列化上下文，`78 9c` 开头，inflate 得 `adi\x1c\x1dbapt\x1c/data/user/0/
+     com.shizhuang.duapp/files\x1dbauid\x1c10315\x1dbav\x1c6.4.5…`）⇒ 身份区 =
+     `AES-256-CTR(key, nonce, zlib(序列化上下文))`。离线 `AES-256-CTR` 重算与模拟器实际
+     CTR 输出缓冲**逐字节相等**（`extract/mint2r2/r7/verify-ctr.mjs`）。
+  6. 帧装配层（非 cipher）：返回给 Java 的封印帧身份区在 offset 704 处被插入一个 8B ASCII
+     字段 `"00002774"`（模块 0xddf6c 写，n* 长度前缀式装配）；nnTR 尾段仍是 AES-128-ECB
+     （key `nnTR6H4zPGvbzEPA`）。这些与身份区 cipher 分离。
+
+对 catbus 的影响：**身份区 cipher 层已闭合**，pure-Node 可在拿到「固定 key + zlib 明文」后
+本地重算身份区密文。但**铸造新设备注册对仍不可达**：①bssm 服务端 smid/bssm 设备绑定约束不变
+（M-MINT/M-MINT2 H2）——新 uuid×SK 注册对要过服务端注册态；②key 的生成/派生函数尚未定位
+（值已定案且固定，可硬编码，但若要完全去魔法仍需补）。Format A（d=gk）复现仍需 device_faker。
+证据链与复现脚本见 `/Users/ytc/Desktop/rea-work/dewu/UNIDBG.md` 第七轮节 + `extract/mint2r2/r7/`。
