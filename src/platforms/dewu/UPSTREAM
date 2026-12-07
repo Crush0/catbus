@@ -295,3 +295,23 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+  封印产出链定位（2026-12-07，M-MINT2 Phase 1 第四轮设备取证；证据链见 rea-work UNIDBG.md
+  「M-MINT2 Phase 1 第四轮取证」与 extract/mint2r2/r4/）：
+    - 产出函数 = DynSessionJni.dynse（libszstone sz+0xbec38），由 libGameVMP.so（GameVMP VM）
+      调用；尾段 nnTR 子链 = dynse+0xac(0xbece8) → 0xb8fb0(→0xb953c) → 0xb9744(→0xb9e18) →
+      0xad930（入口 0xadff0，AES-128-ECB，key nnTR6H4zPGvbzEPA，已闭合）。
+    - 帧结构 = DYN_DATA1_MAGIC(4e687fb2dde25911) | 0001 | 16B sid(32hex ASCII) | 00000000 |
+      counter | 身份区 | nnTR 尾段(560B)。空 sk 的 bootstrap /call 与带 sk 的会话 /call 同 sid、
+      同函数、仅 counter 1/2 不同（更正上一轮「bootstrap ≠ dynse」）。
+    - (P,C)：dynse 明文入参 = `adi\x1c` 设备上下文 blob（P）；返回 = 密封帧（C，= 该次 /call body
+      逐字节）。5 组已固化（extract/mint2r2/r4/pairs）。
+    - 判型：尾段 AES-128-ECB 闭合；身份区非固定 key ECB（5 样本两两 16B 共有块全 0）、非候选 key
+      的 AES-128/256（ECB/CBC/CFB/OFB 全对齐 0 命中）、非固定密钥流（对齐搜索 0 命中）⇒ 封印前有
+      规范化层 + 每会话密钥材料；帧 magic = DYN_DATA1_MAGIC（ALGV1 自研套件标志）⇒ 身份区疑似 ALGV1。
+    - RegisterNatives 未被 SDK 使用（SDK 直接 patch ArtMethod entrypoint）；SzSdk 的静态偏移组在
+      当前 APK 已错位，勿再用。
+    - 本设备态下「设备注册型封印」（上一轮 call-10124，dsn 带 d=gk，body = 64 ASCII hex 前缀）未复现：
+      本轮空 sk 的 /call 不带 d=gk、body 为帧式；复现它需改系统级稳定 id（device_faker 路），超出边界。
+    - 结论：bootstrap 身份区 key/算法仍不闭合 ⇒ 纯 Node 复刻路径不可给出；auth mint 维持铸造工厂
+      例外（AGENTS 5.11）。
