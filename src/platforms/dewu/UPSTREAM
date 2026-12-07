@@ -267,6 +267,35 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
     同日 default 设备被 403「设备环境异常」拉黑（连发探测所致，静置自愈），
     403 优先级高于签名校验。
 
+  auth rotate（2026-12-06，轮换设备）：mint 全新设备身份（注册态自洽）整份替换当前
+  账号 device，登录态清空（主人定案）。与 12-06 发码判据闭环：mint 的 sz_sk 按新
+  uuid 注册下发，rotate 后不需要 send_uuid，发码/业务直接自洽。旧设备材料入设备库。
+
+  auth rotate 去模拟器（2026-12-06 主人指令，池轮换定案）：服务端注册态纯 Node 造不出
+  新对——bootstrap 重放只能取回同一 ifaid 的同一 SK（SK=f(载荷身份字段) 确定性映射），
+  改载荷 ifaid 破坏 bssm 完整性（SK 变 + stoken 空），封印算法在 GameVMP VM 内未闭合。
+  rotate 改为本机设备池轮换（app-device-pool.json，import/mint 自动入池）：挑一套
+  uuid 不同的已注册材料整份替换当前账号 device、清登录态。send_uuid 场景随之弱化：
+  池里材料注册态各自自洽。
+
+  设备池健康与寿命管理（2026-12-07，池条目 health 字段）：
+    风控事实：403「设备环境异常」是设备层风控（优先级最高，高于 401 签名层），同设备
+    连发探测触发，静置约 3 小时自愈。池条目带 health（ok / cooldown / expired）：
+    - cooldown：DewuClient.send 识别到（HTTP 或业务码 403，且 msg 精确匹配「设备环境异常」；
+      非 JSON 403 页面按原文匹配）时，把当前会话设备的池条目置 cooldown（now+3h），并报
+      RISK_CONTROL（kind=blocked）；只加识别与标记 hook，签名公式未动。识别放在 401 / 非
+      JSON 分支之前（设备层优先级最高；WAF 可能返回 HTML 403 页）。cooldown_until 过点读时
+      惰性回 ok（纯本地，不探测）；
+    - expired：材料缺 uuid/sz_sk（结构判断，纯本地）；不参与 rotate，也不参与 auth login
+      的缺材料回填（回填取最新的完整一套）；
+    - auth rotate 择优：跳过 cooldown/expired，挑健康的（最新优先）；可用的全部冷却时报
+      USAGE 带最早冷却剩余；
+    - auth mint --count N（1–20）：显式给 --count（含 1）即批量模式，铸造 N 套全部入池
+      （每次间隔 ≥1.2s）且不动当前账号；中途失败已入池的保留，错误带进度；不给 --count
+      行为不变（落当前账号）；
+    - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
+    无主动探测请求：设备是否已自愈只在读时判断。
+
   M-MINT2 封印取证补正（2026-12-07，离线复核，0 网络 0 设备）:
     ① 导出名 AES_128_ECB_PKCS5Padding_Encrypt（历史记为 core@0x6ed8）在
     lib/arm64-v8a/libdewuhelper.so，不在 libszstone；运行时真参是 canonical 签名文本
