@@ -295,3 +295,24 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+  M-MINT2 封印链定案（2026-12-07，纯主机 unidbg / 纯 Node，0 设备；全链见 rea-work/dewu/UNIDBG.md
+  「M-MINT2 全程总定案(R1–R8)」）：
+    目标：bootstrap /call 封印链 + 新设备身份（uuid×sz_sk）铸造可达性。已闭合：
+    - 尾段 cipher：标准 AES-128-ECB，key=nnTR6H4zPGvbzEPA（明文常量，逐字段解出）。
+    - 身份段 cipher：标准 AES-256-CTR（CTR 包装 0xb4138 / AES 核心 0xb3f98 / 密钥扩展 0xb3e4c），
+      明文 = zlib(序列化上下文)。
+    - 身份段 key 的生成函数已定位：libszstone 内标准 SHA-256（压缩 0x151ffc / 标准 IV 0x151f40 /
+      update 0x151f60）；产物大端序列化后先入全局结构 0x121b42b8+0x21，再入 dynse 栈并作 keyctx。
+    - 身份段 key 公式（纯 Node 逐字节复现）：
+        KEY   = HKDF-Expand-SHA256(PRK, "fp-v1/key/c2s", 32)
+        PRK   = HMAC-SHA256(K′, x)          K′ = A(32B) ‖ ns(32B)，x = 32B 握手材料
+        NONCE = HKDF-Expand-SHA256(PRK, "fp-v1/nonce/c2s", 32)[0:4] = c80d3349 || 计数器
+      （另有 s2c 方向 "fp-v1/key/s2c" / "fp-v1/nonce/s2c"）
+    关键更正：封印 key 不是静态常量，也不是 GameVMP VM 内私有变换——它是标准 SHA-256 / HMAC / HKDF。
+    key 随 dynkr 入参 pbS/ns 变、不随 sid/expires/P 变 ⇒ 派生输入熵 = 握手材料（pbS/ns）。
+    剩余门槛（纯 Node 铸造仍不可达）：
+    - 复现 dynkr 握手密钥交换（由 pbS/ns 得 A、x 及 K′ 前半 32B）——唯一 cipher 层剩余门槛；
+    - bssm 服务端绑定：新 uuid×sz_sk 注册对仍要过服务端 bssm 绑定（Format A d=gk 仍需 device_faker）；
+    - 帧装配层补全（身份区 offset 704 的 8B "00002774" + nnTR 尾段）方可拼出完整可提交封印帧。
+    证据：rea-work/dewu/UNIDBG.md R8 节、r8/DERIVATION.md、r8/verify-kdf.mjs（逐字节断言）。
