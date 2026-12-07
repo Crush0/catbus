@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, mkdtempSync, rmSync, writeFileSync
 import { createHash } from 'node:crypto'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { readCredential, writeCredential } from '../src/core/auth-store.js'
 import { fakeResponse, mockSender, type PreparedRequest } from '../src/core/http.js'
 import * as rand from '../src/core/rand.js'
@@ -11,7 +11,7 @@ import * as dhw from '../src/platforms/dewu/app/dhw.js'
 import * as ltk from '../src/platforms/dewu/app/ltk.js'
 import * as sign from '../src/platforms/dewu/app/sign.js'
 import { cli, useTempHome } from './helpers.js'
-import { mintedToSession, unionLoginToken } from '../src/platforms/dewu/app/profile.js'
+import { mintedToSession, sys, unionLoginToken } from '../src/platforms/dewu/app/profile.js'
 import { setLoginUi } from '../src/core/login.js'
 
 /**
@@ -1159,6 +1159,322 @@ describe('dewu 命令（app 端）', () => {
       const saved = (await readCredential('dewu', 'app', 'default'))!
       expect(saved.device.uuid).toBe(NEW_UUID)
       expect(saved.device.sk).toBe('B'.repeat(92))
+    })
+  })
+
+  describe('设备池健康与寿命（403 冷却、自愈、expired、auth pool、mint --count）', () => {
+    const poolPath = () => join(process.env.CATBUS_HOME!, 'cache/dewu/app-device-pool.json')
+    const readPoolFile = () => JSON.parse(readFileSync(poolPath(), 'utf8')) as { devices: { saved_at: string; device: Record<string, unknown>; health?: string; cooldown_until?: number }[] }
+    const seedPool = (devices: { uuid: string; sk?: string; health?: string; cooldown_until?: number }[]) => {
+      mkdirSync(join(process.env.CATBUS_HOME!, 'cache/dewu'), { recursive: true })
+      writeFileSync(
+        poolPath(),
+        JSON.stringify({
+          devices: devices.map((d) => ({
+            saved_at: '2026-12-01T00:00:00Z',
+            device: { uuid: d.uuid, sk: d.sk ?? 'S'.repeat(92), model: MODEL },
+            ...(d.health ? { health: d.health } : {}),
+            ...(d.cooldown_until != null ? { cooldown_until: d.cooldown_until } : {}),
+          })),
+        }),
+      )
+    }
+
+    it('403「设备环境异常」：当前设备的池条目标记 cooldown，报 RISK_CONTROL blocked', async () => {
+      const importDir = mkdtempSync(join(tmpdir(), 'dewu-test-'))
+      writeFileSync(join(importDir, 's.json'), sessionJson())
+      await cli('dewu', 'auth', 'import', join(importDir, 's.json'))
+      restoreSender?.()
+      restoreSender = mockSender(() => fakeResponse(JSON.stringify({ code: 403, msg: '设备环境异常' }), { status: 403, headers: [['content-type', 'application/json']] }))
+      const r = await cli('dewu', 'feed', 'list')
+      expect(r.code).toBe(5)
+      expect(r.env.error).toMatchObject({ code: 'RISK_CONTROL', detail: { kind: 'blocked', code: 403, uuid: UUID } })
+      // 池条目被标记：health cooldown、冷却到 NOW + 3h
+      const pool = readPoolFile()
+      const entry = pool.devices.find((e) => e.device.uuid === UUID)
+      expect(entry?.health).toBe('cooldown')
+      expect(entry?.cooldown_until).toBe(NOW + 3 * 60 * 60 * 1000)
+      // 当前账号凭证里的 device 也带上了健康标记
+      const cred = (await readCredential('dewu', 'app', 'default'))!
+      expect(cred.device.health).toBe('cooldown')
+      expect(cred.device.cooldown_until).toBe(NOW + 3 * 60 * 60 * 1000)
+    })
+
+    it('403 消息不是「设备环境异常」时不标记（按 msg 精确匹配）', async () => {
+      seedPool([{ uuid: UUID }])
+      restoreSender = mockSender(() => fakeResponse(JSON.stringify({ code: 403, msg: '其他错误' }), { status: 403, headers: [['content-type', 'application/json']] }))
+      const r = await cli('dewu', 'feed', 'list')
+      expect(r.code).toBe(7)
+      expect(r.env.error.code).toBe('UPSTREAM')
+      expect(readPoolFile().devices[0]!.health).toBeUndefined()
+    })
+
+    it('403 返回 HTML 页面（非 JSON）且带「设备环境异常」时同样标记', async () => {
+      const importDir = mkdtempSync(join(tmpdir(), 'dewu-test-'))
+      writeFileSync(join(importDir, 's.json'), sessionJson())
+      await cli('dewu', 'auth', 'import', join(importDir, 's.json'))
+      restoreSender?.()
+      restoreSender = mockSender(() => fakeResponse('<html><body>403 Forbidden：设备环境异常</body></html>', { status: 403, headers: [['content-type', 'text/html']] }))
+      const r = await cli('dewu', 'feed', 'list')
+      expect(r.env.error).toMatchObject({ code: 'RISK_CONTROL', detail: { kind: 'blocked' } })
+      expect(readPoolFile().devices.find((e) => e.device.uuid === UUID)?.health).toBe('cooldown')
+    })
+
+    it('auth pool：列出 uuid 前几位、健康、冷却剩余、入池时间；过期冷却读时惰性回 ok 并落盘', async () => {
+      // B 还在冷却（剩 1000ms），C 冷却已过点，D 材料缺 sk（expired）
+      seedPool([
+        { uuid: UUID },
+        { uuid: 'fedcba0987654321', health: 'cooldown', cooldown_until: NOW + 1000 },
+        { uuid: '0123456789abcdef', health: 'cooldown', cooldown_until: NOW - 1 },
+        { uuid: 'aaaa0000bbbb1111', sk: '' },
+      ])
+      let r = await cli('dewu', 'auth', 'pool')
+      expect(r.code).toBe(0)
+      expect(r.env.data).toEqual([
+        { uuid: `${UUID.slice(0, 8)}…`, health: 'ok', cooldown_remaining: 0, saved_at: '2026-12-01T00:00:00Z', current: false },
+        { uuid: 'fedcba09…', health: 'cooldown', cooldown_remaining: 1000, saved_at: '2026-12-01T00:00:00Z', current: false },
+        { uuid: '01234567…', health: 'ok', cooldown_remaining: 0, saved_at: '2026-12-01T00:00:00Z', current: false },
+        { uuid: 'aaaa0000…', health: 'expired', cooldown_remaining: 0, saved_at: '2026-12-01T00:00:00Z', current: false },
+      ])
+      // 过点的 cooldown 已落盘回 ok
+      expect(readPoolFile().devices[2]!.health).toBe('ok')
+      expect(readPoolFile().devices[2]!.cooldown_until).toBeUndefined()
+      // 时钟推过冷却点：B 也自愈
+      restoreClock()
+      restoreClock = rand.deterministic({ now: NOW + 3 * 60 * 60 * 1000 + 1 })
+      r = await cli('dewu', 'auth', 'pool')
+      expect(r.env.data[1]).toMatchObject({ health: 'ok', cooldown_remaining: 0 })
+      expect(readPoolFile().devices[1]!.health).toBe('ok')
+    })
+
+    it('rotate 跳过 cooldown 中的设备，挑健康的', async () => {
+      const importDir = mkdtempSync(join(tmpdir(), 'dewu-test-'))
+      writeFileSync(join(importDir, 's.json'), sessionJson())
+      await cli('dewu', 'auth', 'import', join(importDir, 's.json'))
+      seedPool([
+        { uuid: 'fedcba0987654321', health: 'cooldown', cooldown_until: NOW + 2 * 60 * 60 * 1000 },
+        { uuid: '0123456789abcdef' },
+      ])
+      const r = await cli('dewu', 'auth', 'rotate')
+      expect(r.code).toBe(0)
+      const saved = (await readCredential('dewu', 'app', 'default'))!
+      expect(saved.device.uuid).toBe('0123456789abcdef')
+    })
+
+    it('rotate 择优：多套健康时取最新，冷却中的即使更新也跳过', async () => {
+      const importDir = mkdtempSync(join(tmpdir(), 'dewu-test-'))
+      writeFileSync(join(importDir, 's.json'), sessionJson())
+      await cli('dewu', 'auth', 'import', join(importDir, 's.json'))
+      seedPool([
+        { uuid: 'aaaaaaaaaaaaaaaa' },
+        { uuid: 'bbbbbbbbbbbbbbbb' },
+        { uuid: 'cccccccccccccccc', health: 'cooldown', cooldown_until: NOW + 60 * 60 * 1000 },
+      ])
+      const r = await cli('dewu', 'auth', 'rotate')
+      expect(r.code).toBe(0)
+      expect((await readCredential('dewu', 'app', 'default'))!.device.uuid).toBe('bbbbbbbbbbbbbbbb')
+    })
+
+    it('rotate 到冷却中的设备时不会选它；冷却结束后再 rotate 才能选', async () => {
+      const importDir = mkdtempSync(join(tmpdir(), 'dewu-test-'))
+      writeFileSync(join(importDir, 's.json'), sessionJson())
+      await cli('dewu', 'auth', 'import', join(importDir, 's.json'))
+      seedPool([{ uuid: 'fedcba0987654321', health: 'cooldown', cooldown_until: NOW + 1000 }])
+      expect((await cli('dewu', 'auth', 'rotate')).code).toBe(2)
+      restoreClock()
+      restoreClock = rand.deterministic({ now: NOW + 2000 })
+      const r = await cli('dewu', 'auth', 'rotate')
+      expect(r.code).toBe(0)
+      expect((await readCredential('dewu', 'app', 'default'))!.device.uuid).toBe('fedcba0987654321')
+      // 自愈落盘
+      expect(readPoolFile().devices.find((e) => e.device.uuid === 'fedcba0987654321')?.health).toBe('ok')
+    })
+
+    it('rotate：可用的全部在冷却 → USAGE 带最早冷却剩余时间', async () => {
+      const importDir = mkdtempSync(join(tmpdir(), 'dewu-test-'))
+      writeFileSync(join(importDir, 's.json'), sessionJson())
+      await cli('dewu', 'auth', 'import', join(importDir, 's.json'))
+      seedPool([{ uuid: 'fedcba0987654321', health: 'cooldown', cooldown_until: NOW + 2 * 60 * 60 * 1000 + 5 * 60 * 1000 }])
+      const r = await cli('dewu', 'auth', 'rotate')
+      expect(r.code).toBe(2)
+      expect(r.env.error.code).toBe('USAGE')
+      expect(r.env.error.message).toContain('冷却')
+      expect(r.env.error.message).toContain('2小时5分')
+      expect(r.env.error.hint).toContain('auth pool')
+    })
+
+    it('rotate：其他设备都是 expired（缺 sz_sk）→ USAGE 提示入池', async () => {
+      const importDir = mkdtempSync(join(tmpdir(), 'dewu-test-'))
+      writeFileSync(join(importDir, 's.json'), sessionJson())
+      await cli('dewu', 'auth', 'import', join(importDir, 's.json'))
+      seedPool([{ uuid: 'fedcba0987654321', sk: '' }])
+      const r = await cli('dewu', 'auth', 'rotate')
+      expect(r.code).toBe(2)
+      expect(r.env.error).toMatchObject({ code: 'USAGE' })
+      expect(r.env.error.hint).toContain('auth import')
+    })
+
+    describe('mint --count 批量入池（假铸造工厂，离线）', () => {
+      const shimDir = () => mkdtempSync(join(tmpdir(), 'dewu-shim-'))
+      /** 替换铸造子进程：按 [脚本, uuid, 前缀] 写产物文件，打印 [saved] 路径。 */
+      const fakeMinter = (dir: string) => {
+        const calls: string[][] = []
+        vi.spyOn(sys, 'python3').mockImplementation(async (args) => {
+          calls.push(args)
+          const uuid = args[1]!
+          const out = join(dir, `product-${uuid}.json`)
+          writeFileSync(out, JSON.stringify({ identity: { spoofed_uuid: uuid, sk: 'M'.repeat(92), jwt: `fake.${uuid}.jwt` } }))
+          return `[saved] ${out}\n`
+        })
+        return calls
+      }
+
+      it('--count 3：三套全部入池、每次间隔 1.2 秒，不落当前账号', async () => {
+        const dir = shimDir()
+        const script = join(dir, 'mint.py')
+        writeFileSync(script, '# fake\n')
+        const calls = fakeMinter(dir)
+        const sleep = vi.spyOn(rand, 'sleep')
+        const r = await cli('dewu', 'auth', 'mint', '--count', '3', '--script', script)
+        expect(r.code).toBe(0)
+        expect(r.env.data).toMatchObject({ minted: 3 })
+        expect(calls).toHaveLength(3)
+        // 两次套间等待，每次 1.2 秒
+        expect(sleep.mock.calls.filter(([ms]) => ms === 1200)).toHaveLength(2)
+        const pool = readPoolFile()
+        expect(pool.devices).toHaveLength(3)
+        // 三套 uuid 各不相同，与输出一致；每套都有 sz_sk
+        const uuids = pool.devices.map((e) => String(e.device.uuid))
+        expect(new Set(uuids).size).toBe(3)
+        expect(r.env.data.uuids).toEqual(uuids)
+        for (const e of pool.devices) expect(String(e.device.sk)).toHaveLength(92)
+        // 批量只入池、不动当前账号：没有产生 default 凭证
+        expect(await readCredential('dewu', 'app', 'default').catch(() => null)).toBeNull()
+      })
+
+      it('--count 1：只入池、不落账号，输出批量汇总（与不给 --count 区分）', async () => {
+        const dir = shimDir()
+        const script = join(dir, 'mint.py')
+        writeFileSync(script, '# fake\n')
+        const calls = fakeMinter(dir)
+        const r = await cli('dewu', 'auth', 'mint', '--count', '1', '--script', script)
+        expect(r.code).toBe(0)
+        expect(r.env.data).toMatchObject({ minted: 1 })
+        expect(calls).toHaveLength(1)
+        const devices = readPoolFile().devices
+        expect(devices).toHaveLength(1)
+        // 池是设备材料库：游客 JWT / duloginToken 不落池
+        expect(devices[0]!.device).not.toHaveProperty('auth_token')
+        expect(devices[0]!.device).not.toHaveProperty('duloginToken')
+        expect(await readCredential('dewu', 'app', 'default').catch(() => null)).toBeNull()
+      })
+
+      it('不给 --count：行为不变，铸造产物落当前账号', async () => {
+        const dir = shimDir()
+        const script = join(dir, 'mint.py')
+        writeFileSync(script, '# fake\n')
+        fakeMinter(dir)
+        const r = await cli('dewu', 'auth', 'mint', '--script', script)
+        expect(r.code).toBe(0)
+        expect(r.env.data).toMatchObject({ platform: 'dewu', account: 'default', method: 'import' })
+        expect((await readCredential('dewu', 'app', 'default'))!.device.sk).toBe('M'.repeat(92))
+      })
+
+      it('批量中途失败：已成功的套件留在池里，错误带进度', async () => {
+        const dir = shimDir()
+        const script = join(dir, 'mint.py')
+        writeFileSync(script, '# fake\n')
+        let n = 0
+        vi.spyOn(sys, 'python3').mockImplementation(async (args) => {
+          if (++n > 2) throw new Error('模拟器挂了')
+          const uuid = args[1]!
+          const out = join(dir, `product-${uuid}.json`)
+          writeFileSync(out, JSON.stringify({ identity: { spoofed_uuid: uuid, sk: 'M'.repeat(92), jwt: `fake.${uuid}.jwt` } }))
+          return `[saved] ${out}\n`
+        })
+        const r = await cli('dewu', 'auth', 'mint', '--count', '3', '--script', script)
+        expect(r.code).toBe(7)
+        expect(r.env.error.message).toContain('已入池 2/3 套')
+        expect(readPoolFile().devices).toHaveLength(2)
+      })
+
+      it('非法取值：--count 0 / 21、uuid 与 --count 一起用都是 USAGE', async () => {
+        const dir = shimDir()
+        const script = join(dir, 'mint.py')
+        writeFileSync(script, '# fake\n')
+        fakeMinter(dir)
+        const zero = await cli('dewu', 'auth', 'mint', '--count', '0', '--script', script)
+        expect(zero.env.error).toMatchObject({ code: 'USAGE' })
+        const big = await cli('dewu', 'auth', 'mint', '--count', '21', '--script', script)
+        expect(big.env.error).toMatchObject({ code: 'USAGE' })
+        const both = await cli('dewu', 'auth', 'mint', '0123456789abcdef', '--count', '2', '--script', script)
+        expect(both.env.error).toMatchObject({ code: 'USAGE' })
+      })
+    })
+
+    it('auth login 回填跳过 expired：取池里最新一套材料完整的', async () => {
+      // 先登出一份完整材料，再在池尾塞一套缺 sz_sk 的（最新但 expired）
+      const importDir = mkdtempSync(join(tmpdir(), 'dewu-test-'))
+      writeFileSync(join(importDir, 's.json'), sessionJson())
+      await cli('dewu', 'auth', 'import', join(importDir, 's.json'))
+      const pool = readPoolFile()
+      pool.devices.push({ saved_at: '2026-12-02T00:00:00Z', device: { uuid: 'ffffffffffffffff', sk: '' } })
+      writeFileSync(poolPath(), JSON.stringify(pool))
+      await cli('dewu', 'auth', 'logout')
+      const calls: PreparedRequest[] = []
+      restoreSender?.()
+      restoreSender = mockSender((p) => {
+        calls.push(p)
+        return fakeResponse('{"code":200,"msg":"ok"}', { headers: [['content-type', 'application/json']] })
+      })
+      const r = await cli('dewu', 'auth', 'login', '--phone', '13800000000')
+      expect(r.code).toBe(0)
+      // 回填发生在发码前：发码签名用 UUID（完整材料）而不是池尾 expired 的 ffff…
+      const sent = calls.find((c) => new URL(c.url).pathname.endsWith('/sendCaptcha'))!
+      expect(sent).toBeTruthy()
+      const fields = Object.fromEntries(new URLSearchParams(String(sent.body)))
+      const { sign: sig, msgType: _msgType, ...signed } = fields
+      expect(sign.formSign(signed, undefined, UUID)).toBe(sig)
+      expect(sign.formSign(signed, undefined, 'ffffffffffffffff')).not.toBe(sig)
+    })
+
+    it('auth pool：空池输出空数组，不联网', async () => {
+      restoreSender = mockSender(() => {
+        throw new Error('auth pool 不应联网')
+      })
+      const r = await cli('dewu', 'auth', 'pool')
+      expect(r.code).toBe(0)
+      expect(r.env.data).toEqual([])
+      expect(r.env).toMatchObject({ ok: true, resource: 'auth', action: 'pool' })
+    })
+
+    it('auth pool：current 标当前账号在用的设备；--fields 只输出指定字段', async () => {
+      const importDir = mkdtempSync(join(tmpdir(), 'dewu-test-'))
+      writeFileSync(join(importDir, 's.json'), sessionJson())
+      await cli('dewu', 'auth', 'import', join(importDir, 's.json'))
+      seedPool([
+        { uuid: 'fedcba0987654321' },
+        { uuid: UUID },
+      ])
+      const r = await cli('dewu', 'auth', 'pool')
+      expect(r.env.data.map((x: any) => [x.uuid, x.current])).toEqual([
+        ['fedcba09…', false],
+        [`${UUID.slice(0, 8)}…`, true],
+      ])
+      const f = await cli('dewu', 'auth', 'pool', '--fields', 'uuid,health,current')
+      expect(f.env.data).toEqual([
+        { uuid: 'fedcba09…', health: 'ok', current: false },
+        { uuid: `${UUID.slice(0, 8)}…`, health: 'ok', current: true },
+      ])
+    })
+
+    it('auth pool：缺 uuid 的坏条目也列出（health=expired），不崩溃', async () => {
+      seedPool([{ uuid: '', sk: 'S'.repeat(92) }])
+      const r = await cli('dewu', 'auth', 'pool')
+      expect(r.code).toBe(0)
+      expect(r.env.data).toEqual([
+        { uuid: '(uuid 缺失)', health: 'expired', cooldown_remaining: 0, saved_at: '2026-12-01T00:00:00Z', current: false },
+      ])
     })
   })
 

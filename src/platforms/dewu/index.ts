@@ -30,11 +30,14 @@ export default definePlatform({
       commands: {
         'auth mint': impl('full', 'authMint', {
           summary: '铸造全新设备身份（uuid/sz_sk/游客 JWT；本地 RE 环境）',
-          args: [{ name: 'uuid', optional: true, summary: '16hex 设备 uuid（缺省自动生成；同 uuid 重铸确定性）' }],
-          options: { script: z.string().optional().describe('铸造脚本路径（缺省读环境变量 CATBUS_DEWU_MINT）') },
+          args: [{ name: 'uuid', optional: true, summary: '16hex 设备 uuid（缺省自动生成；同 uuid 重铸确定性；不能与 --count 一起用）' }],
+          options: {
+            script: z.string().optional().describe('铸造脚本路径（缺省读环境变量 CATBUS_DEWU_MINT）'),
+            count: z.number().int().min(1).max(20).optional().describe('批量铸造 N 套全部入池（默认 1）'),
+          },
           auth: 'optional',
           output: 'Account',
-          note: '调本机铸造工厂（模拟器+frida 伪造 android_id → 服务端按上送 uuid 注册 → sz_sk 加密下发）；身份为游客态，登录再走 auth login。同 shumeiid 核的设备共用指纹核心',
+          note: '调本机铸造工厂（模拟器+frida 伪造 android_id → 服务端按上送 uuid 注册 → sz_sk 加密下发）；身份为游客态，登录再走 auth login。同 shumeiid 核的设备共用指纹核心。带 --count N（1–20）批量模式：循环单套铸造 N 次（间隔 ≥1.2 秒）全部入池，只输出 {minted, uuids} 批量汇总、不动当前账号（输出类型因此随是否给 --count 而变，见 AGENTS 4.7）；不给 --count 的行为不变（铸造产物落到当前账号，输出 Account）',
         }),
         'auth login': impl('full', 'authLogin', {
           summary: '短信验证码登录（发码 → 输码 → unionLogin）',
@@ -44,11 +47,18 @@ export default definePlatform({
           note: '前置：账号要有设备签名材料（uuid+sz_sk，先 auth import；服务端校验二者绑定，裸游客 401 签名认证失败）。登录态只有 JWT/duloginToken，ltk/dhw 材料要再 auth import 叠加。发码触发滑块（485）时按提示在得物 App 完成后继续',
         }),
         'auth rotate': impl('full', 'authRotate', {
-          summary: '轮换设备：从本机设备池挑另一套已注册材料整份替换当前账号（登录态清空）',
+          summary: '轮换设备：从本机设备池挑另一套健康的已注册材料整份替换当前账号（登录态清空）',
           args: [],
           auth: 'optional',
           output: 'Account',
-          note: '纯 Node，不依赖模拟器。服务端注册态纯 Node 造不出新对（封印未闭合），轮换来源是设备池（auth import / auth mint 自动入池，每套都有注册态）；池里没有其他 uuid 时报 USAGE。轮换后重新 auth login 短信登录',
+          note: '纯 Node，不依赖模拟器。服务端注册态纯 Node 造不出新对（封印未闭合），轮换来源是设备池（auth import / auth mint 自动入池，每套都有注册态）；池里没有其他 uuid 时报 USAGE。轮换后重新 auth login 短信登录。跳过 cooldown 中的设备（403「设备环境异常」拉黑，~3 小时自愈）与 expired；可用的全部冷却时报 USAGE 并带最早冷却剩余时间',
+        }),
+        'auth pool': impl('full', 'authPool', {
+          summary: '设备池概览：每套材料的健康状态与冷却剩余',
+          args: [],
+          output: 'DevicePoolRow[]',
+          auth: 'optional',
+          note: '池是本机 cache/dewu/app-device-pool.json（auth import / auth mint 自动入池）。health：ok 可用；cooldown 被 403「设备环境异常」拉黑（约 3 小时自愈，冷却剩余在 cooldown_remaining，过点读时自动回 ok）；expired 材料缺 uuid/sz_sk。current 标当前账号在用的设备。只读本地文件，不联网',
         }),
         'auth import': impl('full', 'authImport', {
           summary: '导入会话材料（设备一次导出的 session-live.json）',
