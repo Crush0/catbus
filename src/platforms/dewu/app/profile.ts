@@ -9,7 +9,7 @@ import { cacheDir } from '../../../core/paths.js'
 import { isoNow, readTextIfExists, writeFileAtomic } from '../../../core/fsutil.js'
 import { finishLogin, freshCredential, smsLogin, type SmsIntermediate } from '../../../core/login.js'
 import type { HandlerContext } from '../../../core/registry.js'
-import type { Account, AuthStatus } from '../../../core/schemas.js'
+import type { Account, AuthStatus, DevicePoolRow } from '../../../core/schemas.js'
 import { bareToken, DewuClient } from './client.js'
 import { sendCaptcha, unionLogin } from './api.js'
 
@@ -74,7 +74,7 @@ function entryHealth(e: DeviceEntry, now = rand.now()): DeviceHealth {
 
 /** cooldown 的剩余毫秒（不在冷却中为 0）。 */
 function cooldownRemaining(e: DeviceEntry, now = rand.now()): number {
-  return e.health === 'cooldown' && e.cooldown_until != null ? Math.max(0, e.cooldown_until - now) : 0
+  return entryHealth(e, now) === 'cooldown' && e.cooldown_until != null ? Math.max(0, e.cooldown_until - now) : 0
 }
 
 /** 冷却剩余时间的人话（USAGE 提示用）：`2小时13分`、`45分钟`、`30秒`。 */
@@ -127,26 +127,17 @@ export async function markDeviceCooldown(uuid: string, ctx: { credential: { devi
   ctx.log?.info?.(`设备 ${uuid} 被 403「设备环境异常」拉黑，冷却 ${Math.round(DEVICE_COOLDOWN_MS / 60000)} 分钟（池${hit ? '已' : '无此套，未'}标记）`)
 }
 
-/** 池里一套材料的查看行（auth pool 输出）。uuid 只给前 8 位：设备身份不出全量。 */
-export interface DevicePoolRow {
-  uuid: string
-  health: DeviceHealth
-  /** cooldown 剩余毫秒；不在冷却中为 0。 */
-  cooldown_remaining: number
-  saved_at: string
-  current: boolean
-}
-
 /** 池内容列表（auth pool）：读时惰性判断健康，过点的 cooldown 顺手落盘回 ok。 */
 export async function readPoolRows(currentUuid: string): Promise<DevicePoolRow[]> {
   const entries = await readPool()
   await healExpiredCooldowns(entries)
   return entries.map((e) => ({
-    uuid: `${String(e.device.uuid).slice(0, 8)}…`,
+    // uuid 只给前 8 位（设备身份不出全量）；expired 缺 uuid 时明确标出
+    uuid: typeof e.device.uuid === 'string' && e.device.uuid ? `${e.device.uuid.slice(0, 8)}…` : '(uuid 缺失)',
     health: entryHealth(e),
     cooldown_remaining: cooldownRemaining(e),
     saved_at: e.saved_at,
-    current: String(e.device.uuid) === currentUuid,
+    current: currentUuid !== '' && String(e.device.uuid) === currentUuid,
   }))
 }
 
@@ -182,6 +173,12 @@ async function writePool(entries: DeviceEntry[]): Promise<void> {
   await writeFileAtomic(DEVICE_POOL_FILE(), JSON.stringify({ devices: entries }, null, 2) + '\n')
 }
 
+/** 池里存的是签名材料；批量铸造的游客 JWT 不落池（登录态只在凭证里，池是设备库）。 */
+const poolMaterial = (device: Record<string, unknown>): Record<string, unknown> => {
+  const { auth_token: _auth, duloginToken: _du, ...material } = device
+  return material
+}
+
 /** 入池：按 uuid 去重（同 uuid 更新材料并提到最新，健康状态沿用旧记录），保持入池顺序。 */
 export async function stashDevice(device: Record<string, unknown>): Promise<void> {
   if (!hasUuidSk(device)) return
@@ -191,7 +188,7 @@ export async function stashDevice(device: Record<string, unknown>): Promise<void
     ? { health: old.health, cooldown_until: old.cooldown_until, cooldown_at: old.cooldown_at }
     : undefined
   const rest = entries.filter((e) => e !== old && e.device.uuid !== device.uuid)
-  rest.push({ saved_at: isoNow(), device: { ...device }, ...health })
+  rest.push({ saved_at: isoNow(), device: poolMaterial(device), ...health })
   await writePool(rest)
 }
 

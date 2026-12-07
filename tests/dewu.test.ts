@@ -1361,7 +1361,11 @@ describe('dewu 命令（app 端）', () => {
         expect(r.code).toBe(0)
         expect(r.env.data).toMatchObject({ minted: 1 })
         expect(calls).toHaveLength(1)
-        expect(readPoolFile().devices).toHaveLength(1)
+        const devices = readPoolFile().devices
+        expect(devices).toHaveLength(1)
+        // 池是设备材料库：游客 JWT / duloginToken 不落池
+        expect(devices[0]!.device).not.toHaveProperty('auth_token')
+        expect(devices[0]!.device).not.toHaveProperty('duloginToken')
         expect(await readCredential('dewu', 'app', 'default').catch(() => null)).toBeNull()
       })
 
@@ -1461,6 +1465,15 @@ describe('dewu 命令（app 端）', () => {
       expect(f.env.data).toEqual([
         { uuid: 'fedcba09…', health: 'ok', current: false },
         { uuid: `${UUID.slice(0, 8)}…`, health: 'ok', current: true },
+      ])
+    })
+
+    it('auth pool：缺 uuid 的坏条目也列出（health=expired），不崩溃', async () => {
+      seedPool([{ uuid: '', sk: 'S'.repeat(92) }])
+      const r = await cli('dewu', 'auth', 'pool')
+      expect(r.code).toBe(0)
+      expect(r.env.data).toEqual([
+        { uuid: '(uuid 缺失)', health: 'expired', cooldown_remaining: 0, saved_at: '2026-12-01T00:00:00Z', current: false },
       ])
     })
   })
