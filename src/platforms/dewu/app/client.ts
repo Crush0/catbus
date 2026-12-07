@@ -1,6 +1,6 @@
 import { CatbusError } from '../../../core/errors.js'
-import { type HttpClient, type HttpResponse, parseJson } from '../../../core/http.js'
-import { compactJson, type Scalar } from '../../../core/py.js'
+import { type HttpClient, type HttpResponse } from '../../../core/http.js'
+import { compactJson, jsonLoads, type Scalar } from '../../../core/py.js'
 import * as rand from '../../../core/rand.js'
 import { isGuest } from '../../../core/toolkit.js'
 import type { HandlerContext } from '../../../core/registry.js'
@@ -273,15 +273,38 @@ export class DewuClient {
   async send(req: Parameters<HttpClient['request']>[0]): Promise<any> {
     const res = await this.http.request({ ...req, cookies: false })
     this.lastRes = res
-    const body: any = await parseJson(res).catch(() => {
+    // 文本只读一次（Response.body 是一次性流）：403 的设备层识别要看原文，非 JSON 时也要报准
+    const text = await res.text()
+    let body: any = null
+    try {
+      body = jsonLoads(text)
+    } catch {
+      // 非 JSON：下面按状态码与原文判断（设备层 403 页面），否则报 UPSTREAM
+    }
+    // 403「设备环境异常」（设备层风控，优先级最高——高于 401 签名层；连发探测触发，静置
+    // ~3 小时自愈，见 UPSTREAM「2026-12-06」）：当前会话的设备被拉黑。只加识别与标记
+    // hook（msg 精确匹配，不动签名公式）：池里这套材料标记 cooldown（auth rotate 会跳过），
+    // 请求本身不重发——换设备是 auth rotate 的事。标记失败不影响报错。识别放在 401 /
+    // 非 JSON 之前：WAF 可能用 HTML 页返回 403，设备层判据只看 403 + 原文精确匹配。
+    const msg = String(body?.msg ?? body?.message ?? '')
+    const blocked = (res.status === 403 || body?.code === 403 || String(body?.code) === '403') && (msg === '设备环境异常' || (!body && text.includes('设备环境异常')))
+    if (blocked) {
+      await import('./profile.js')
+        .then((m) => m.markDeviceCooldown(this.session.uuid, this.ctx))
+        .catch(() => {})
+      throw new CatbusError('RISK_CONTROL', '设备环境异常：当前设备被风控拉黑，静置约 3 小时自愈', {
+        hint: '设备层风控优先级最高，等冷却结束再试；或换设备：catbus dewu auth rotate（池里其他设备可用时）。catbus dewu auth pool 看各设备的健康状态',
+        detail: { kind: 'blocked', code: 403, uuid: this.session.uuid },
+      })
+    }
+    if (!body) {
       throw new CatbusError('UPSTREAM', `得物返回的不是 JSON（HTTP ${res.status}）`, { detail: { status: res.status } })
-    })
+    }
     const code = body?.code
     if (code === 200 || code === '200') {
       this.riskRetries = 0
       return body
     }
-    const msg = String(body?.msg ?? body?.message ?? '')
     // 460 = WAF 边缘按（连接层指纹，设备身份）快拒（2026-12-01 db 实测：dlb2.0 多桶状态
     // 不一致，同形态背靠背重发大概率换到健康桶 → 立即重试，不重算签名不换材料）。
     // 2026-12-03 活体实测：unionLogin 等端点还有"瞬时 460"形态（几分钟内自愈），单次快重试

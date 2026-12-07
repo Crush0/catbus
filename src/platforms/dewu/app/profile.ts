@@ -24,21 +24,145 @@ import { sendCaptcha, unionLogin } from './api.js'
 const DEVICE_STORE_FILE = () => join(cacheDir('dewu'), 'app-device.json')
 const DEVICE_POOL_FILE = () => join(cacheDir('dewu'), 'app-device-pool.json')
 
-/** 单套设备材料的池内记录：材料本体 + 入池时间。 */
-interface DeviceEntry {
+/** 铸造工厂子进程：测试替换 `sys.python3`（与 tests/jimeng.test.ts 替换 dreamina 同一套做法）。 */
+export const sys = {
+  python3: (args: string[], options: { timeout: number; maxBuffer: number }): Promise<string> =>
+    new Promise<string>((resolve, reject) => {
+      execFile('python3', args, options, (err, stdout, stderr) => {
+        if (err) reject(new Error(`${err.message}${stderr ? `｜stderr: ${String(stderr).slice(-400)}` : ''}`))
+        else resolve(String(stdout))
+      })
+    }),
+}
+
+/**
+ * 设备健康状态（2026-12-07 起，池的容量与寿命管理）：
+ * - ok：可用；
+ * - cooldown：被 403「设备环境异常」拉黑（设备层风控，优先级最高），约 3 小时静置自愈；
+ *   cooldown_until 到点后读时惰性回 ok（不主动探测）；
+ * - expired：材料结构缺关键键（uuid/sz_sk）或明确知道服务端注销——过期设备不再参与轮换。
+ */
+export type DeviceHealth = 'ok' | 'cooldown' | 'expired'
+
+/** 403「设备环境异常」的冷却时长（毫秒）：连发探测被拉黑后静置自愈的实测窗口。 */
+export const DEVICE_COOLDOWN_MS = 3 * 60 * 60 * 1000
+
+/** 池内单套设备材料的记录：材料本体 + 入池时间 + 健康状态。 */
+export interface DeviceEntry {
   saved_at: string
   device: Record<string, unknown>
+  /** 健康状态；旧文件没有时视为 ok。 */
+  health?: DeviceHealth
+  /** cooldown 的截止时间（毫秒时间戳）；读时过点即视为 ok。 */
+  cooldown_until?: number
+  /** 进入 cooldown 的时间（毫秒时间戳），展示用。 */
+  cooldown_at?: number
 }
 
 const hasUuidSk = (d: Record<string, unknown> | undefined): d is Record<string, unknown> =>
   !!d && typeof d.uuid === 'string' && !!d.uuid && typeof d.sk === 'string' && !!d.sk
+
+/** 材料结构缺关键键（uuid/sz_sk）→ expired：服务端注册态以 uuid↔sz_sk 对为前提，缺一不可用。 */
+const isExpiredEntry = (e: DeviceEntry): boolean => !hasUuidSk(e.device)
+
+/** 惰性健康判断：cooldown 过点自动回 ok（纯本地判断，不主动探测服务端）。 */
+function entryHealth(e: DeviceEntry, now = rand.now()): DeviceHealth {
+  if (isExpiredEntry(e)) return 'expired'
+  if (e.health === 'cooldown') return e.cooldown_until != null && e.cooldown_until > now ? 'cooldown' : 'ok'
+  return e.health === 'expired' ? 'expired' : 'ok'
+}
+
+/** cooldown 的剩余毫秒（不在冷却中为 0）。 */
+function cooldownRemaining(e: DeviceEntry, now = rand.now()): number {
+  return e.health === 'cooldown' && e.cooldown_until != null ? Math.max(0, e.cooldown_until - now) : 0
+}
+
+/** 冷却剩余时间的人话（USAGE 提示用）：`2小时13分`、`45分钟`、`30秒`。 */
+export function fmtRemaining(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000))
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  if (h > 0) return m > 0 ? `${h}小时${m}分` : `${h}小时`
+  if (m > 0) return `${m}分钟`
+  return `${s}秒`
+}
+
+/** 把「过点」的 cooldown 条目写回 ok（惰性自愈的落盘），返回是否改过。 */
+async function healExpiredCooldowns(entries: DeviceEntry[]): Promise<boolean> {
+  const now = rand.now()
+  let changed = false
+  for (const e of entries) {
+    if (e.health === 'cooldown' && !isExpiredEntry(e) && (e.cooldown_until == null || e.cooldown_until <= now)) {
+      e.health = 'ok'
+      delete e.cooldown_until
+      delete e.cooldown_at
+      changed = true
+    }
+  }
+  if (changed) await writePool(entries)
+  return changed
+}
+
+/**
+ * 标记一套设备被 403「设备环境异常」拉黑：池里对应 uuid 的条目置 cooldown（now+3h）。
+ * 当前账号正在用这套材料时，凭证的 device.health 同步更新（client.ts 的 hook 调用）。
+ * 池里没有这套设备（如 guest 生成的随机 uuid）时不动池，只更新凭证。
+ */
+export async function markDeviceCooldown(uuid: string, ctx: { credential: { device: Record<string, unknown> }; log?: { info(msg: string): void } }): Promise<void> {
+  const now = rand.now()
+  const entries = await readPool()
+  const hit = entries.find((e) => e.device.uuid === uuid && !isExpiredEntry(e))
+  if (hit) {
+    hit.health = 'cooldown'
+    hit.cooldown_at = now
+    hit.cooldown_until = now + DEVICE_COOLDOWN_MS
+    await writePool(entries)
+  }
+  const device = ctx.credential.device
+  if (device?.uuid === uuid) {
+    device.health = 'cooldown'
+    device.cooldown_until = now + DEVICE_COOLDOWN_MS
+  }
+  ctx.log?.info?.(`设备 ${uuid} 被 403「设备环境异常」拉黑，冷却 ${Math.round(DEVICE_COOLDOWN_MS / 60000)} 分钟（池${hit ? '已' : '无此套，未'}标记）`)
+}
+
+/** 池里一套材料的查看行（auth pool 输出）。uuid 只给前 8 位：设备身份不出全量。 */
+export interface DevicePoolRow {
+  uuid: string
+  health: DeviceHealth
+  /** cooldown 剩余毫秒；不在冷却中为 0。 */
+  cooldown_remaining: number
+  saved_at: string
+  current: boolean
+}
+
+/** 池内容列表（auth pool）：读时惰性判断健康，过点的 cooldown 顺手落盘回 ok。 */
+export async function readPoolRows(currentUuid: string): Promise<DevicePoolRow[]> {
+  const entries = await readPool()
+  await healExpiredCooldowns(entries)
+  return entries.map((e) => ({
+    uuid: `${String(e.device.uuid).slice(0, 8)}…`,
+    health: entryHealth(e),
+    cooldown_remaining: cooldownRemaining(e),
+    saved_at: e.saved_at,
+    current: String(e.device.uuid) === currentUuid,
+  }))
+}
+
+/** auth pool 命令入口：池内每套设备的健康概览（无参数）。 */
+export async function authPool(ctx: HandlerContext): Promise<DevicePoolRow[]> {
+  const currentUuid = typeof ctx.credential.device?.uuid === 'string' ? (ctx.credential.device.uuid as string) : ''
+  return readPoolRows(currentUuid)
+}
 
 async function readPool(): Promise<DeviceEntry[]> {
   const text = await readTextIfExists(DEVICE_POOL_FILE())
   if (text) {
     try {
       const parsed = JSON.parse(text) as { devices?: DeviceEntry[] }
-      return Array.isArray(parsed.devices) ? parsed.devices.filter((e) => hasUuidSk(e.device)) : []
+      // device 不是对象的坏条目丢弃；uuid/sz_sk 缺失的保留（健康判定为 expired，池可见）
+      return Array.isArray(parsed.devices) ? parsed.devices.filter((e) => e.device && typeof e.device === 'object') : []
     } catch {
       // 池文件损坏视为空，不阻塞轮换/回填
     }
@@ -48,7 +172,7 @@ async function readPool(): Promise<DeviceEntry[]> {
   if (!old) return []
   try {
     const parsed = JSON.parse(old) as { device?: Record<string, unknown>; saved_at?: string }
-    return hasUuidSk(parsed.device) ? [{ saved_at: parsed.saved_at ?? isoNow(), device: parsed.device }] : []
+    return parsed.device && typeof parsed.device === 'object' ? [{ saved_at: parsed.saved_at ?? isoNow(), device: parsed.device }] : []
   } catch {
     return []
   }
@@ -58,18 +182,23 @@ async function writePool(entries: DeviceEntry[]): Promise<void> {
   await writeFileAtomic(DEVICE_POOL_FILE(), JSON.stringify({ devices: entries }, null, 2) + '\n')
 }
 
-/** 入池：按 uuid 去重（同 uuid 更新材料并提到最新），保持入池顺序。 */
+/** 入池：按 uuid 去重（同 uuid 更新材料并提到最新，健康状态沿用旧记录），保持入池顺序。 */
 export async function stashDevice(device: Record<string, unknown>): Promise<void> {
   if (!hasUuidSk(device)) return
-  const entries = (await readPool()).filter((e) => e.device.uuid !== device.uuid)
-  entries.push({ saved_at: isoNow(), device: { ...device } })
-  await writePool(entries)
+  const entries = await readPool()
+  const old = entries.find((e) => e.device.uuid === device.uuid)
+  const health: Pick<DeviceEntry, 'health' | 'cooldown_until' | 'cooldown_at'> | undefined = old
+    ? { health: old.health, cooldown_until: old.cooldown_until, cooldown_at: old.cooldown_at }
+    : undefined
+  const rest = entries.filter((e) => e !== old && e.device.uuid !== device.uuid)
+  rest.push({ saved_at: isoNow(), device: { ...device }, ...health })
+  await writePool(rest)
 }
 
-/** 池里最新的一套（auth login 缺材料回填用）。 */
+/** 池里最新的、材料完整的一套（auth login 缺材料回填用；expired 不参与回填）。 */
 async function loadDeviceStash(): Promise<Record<string, unknown> | null> {
   const entries = await readPool()
-  return entries.length ? entries.at(-1)!.device : null
+  return [...entries].reverse().find((e) => !isExpiredEntry(e))?.device ?? null
 }
 
 /** core `auth logout` 删除凭证前的 dewu 钩子：设备材料入本机库（JWT 无状态，无需服务端登出）。 */
@@ -201,13 +330,31 @@ export function mintedToSession(minted: Record<string, unknown>): Record<string,
  * 服务端按上送 uuid 注册 → sz_sk 加密通道下发）拿全新身份（uuid/sz_sk/游客 JWT），再走
  * importIdentity 落凭证。依赖：python3 + frida、运行中的 Android 模拟器（已装得物 App、
  * 起了 frida-server）和铸造脚本——不在 catbus 包里，是 AGENTS 第 1、2 节登记的例外，CI 不可用。
+ *
+ * `--count N`（默认 1）批量铸造：循环单套铸造 N 次（每次间隔 ≥1.2 秒，风控红线），全部入池。
+ * count > 1 时只入池、不动当前账号的设备与登录态（批量是攒池子，换设备走 auth rotate）；
+ * count = 1（缺省）行为不变：铸造产物落到当前账号。带 uuid 参数时只允许 count = 1
+ * （同 uuid 重铸是确定性的，批量没有意义）。
  */
-export async function authMint(ctx: HandlerContext): Promise<Account> {
+export async function authMint(ctx: HandlerContext): Promise<Account | { minted: number; uuids: string[] }> {
   // 参数校验先于其它检查（AGENTS 6.1）：uuid 格式不对时报错，不静默换随机值
   const uuidArg = typeof ctx.args.uuid === 'string' ? ctx.args.uuid : ''
   if (uuidArg && !/^[0-9a-f]{16}$/.test(uuidArg)) {
     throw new CatbusError('USAGE', `设备 uuid 格式不对：${uuidArg}`, {
       hint: 'uuid 是 16 位小写十六进制（如 0123456789abcdef）；不给时自动生成',
+    })
+  }
+  const rawCount = ctx.options.count
+  const batch = rawCount != null
+  const count = rawCount == null ? 1 : Math.floor(Number(rawCount))
+  if (!Number.isFinite(count) || count < 1 || count > 20) {
+    throw new CatbusError('USAGE', `--count 取 1–20（给了 ${String(rawCount)}）`, {
+      hint: 'catbus dewu auth mint --count 3：铸造 3 套设备全部入池',
+    })
+  }
+  if (uuidArg && count > 1) {
+    throw new CatbusError('USAGE', '--count 不能与 uuid 参数一起用（同 uuid 重铸是确定性的，批量没有意义）', {
+      hint: '批量铸造时 uuid 自动生成；要用某一台时 catbus dewu auth rotate 或带该 uuid 单独 mint',
     })
   }
   const script = typeof ctx.options.script === 'string' && ctx.options.script ? ctx.options.script : process.env.CATBUS_DEWU_MINT || ''
@@ -221,33 +368,51 @@ export async function authMint(ctx: HandlerContext): Promise<Account> {
       hint: '检查 --script 或环境变量 CATBUS_DEWU_MINT 的路径',
     })
   }
-  const uuid = uuidArg || rand.hex(8)
-  const prefix = `catbus-${rand.hex(4)}`
-  let stdout: string
-  try {
-    stdout = await new Promise<string>((resolve, reject) => {
-      execFile('python3', [script, uuid, prefix], { timeout: 300_000, maxBuffer: 16 * 1024 * 1024 }, (err, so, se) => {
-        if (err) reject(new Error(`${err.message}${se ? `｜stderr: ${String(se).slice(-400)}` : ''}`))
-        else resolve(String(so))
+  // 单套铸造（子进程 → 解析产物 → mintedToSession）
+  const mintOnce = async (): Promise<Record<string, unknown>> => {
+    const uuid = uuidArg || rand.hex(8)
+    const prefix = `catbus-${rand.hex(4)}`
+    let stdout: string
+    try {
+      stdout = await sys.python3([script, uuid, prefix], { timeout: 300_000, maxBuffer: 16 * 1024 * 1024 })
+    } catch (e) {
+      throw new CatbusError('UPSTREAM', `铸造失败：${(e as Error).message.slice(0, 300)}`, {
+        hint: '铸造需要运行中的模拟器和 frida-server；先手动跑 python3 <脚本> <uuid> <前缀> 看报错',
       })
-    })
+    }
+    const saved = /"\[saved\]"?\s*(\S+\.json)/.exec(stdout)?.[1] ?? /\[saved\]\s*(\S+\.json)/.exec(stdout)?.[1] ?? ''
+    if (!saved) throw new CatbusError('UPSTREAM', '铸造脚本没有输出产物路径', { detail: { stdout: stdout.slice(-400) } })
+    const raw = JSON.parse(await readFile(saved, 'utf8')) as { identity?: Record<string, unknown> }
+    const data = mintedToSession(raw.identity ?? {})
+    if (!data.sk || !data.auth_token) {
+      throw new CatbusError('UPSTREAM', '铸造产物缺 sz_sk 或 JWT（模拟器冷启动可能没完成注册）', {
+        hint: '重试一次；反复失败时直接跑铸造脚本看事件流（events 字段）',
+        detail: { saved },
+      })
+    }
+    ctx.log.info(`铸造完成：uuid=${String(data.uuid)}，userId=${String((raw.identity?.jwt_payload as { userId?: unknown })?.userId ?? '?')}`)
+    return data
+  }
+  // 缺省（没给 --count）：单套铸造落当前账号，行为不变
+  if (!batch) return importIdentity(ctx, await mintOnce(), script)
+  // 批量（显式给了 --count，含 1）：全部入池，不动当前账号（攒池子，换设备走 auth rotate）
+  const uuids: string[] = []
+  try {
+    for (let i = 0; i < count; i++) {
+      if (i > 0) await rand.sleep(1200, ctx.signal) // 连发间隔 ≥1.2 秒是风控红线
+      const data = await mintOnce()
+      await stashDevice(data)
+      uuids.push(String(data.uuid))
+      ctx.log.info(`已入池 ${uuids.length}/${count}`)
+    }
   } catch (e) {
-    throw new CatbusError('UPSTREAM', `铸造失败：${(e as Error).message.slice(0, 300)}`, {
-      hint: '铸造需要运行中的模拟器和 frida-server；先手动跑 python3 <脚本> <uuid> <前缀> 看报错',
-    })
+    // 中途失败：已成功的套件留在池里（下次断点续铸不用重来），错误里带上进度
+    if (uuids.length > 0 && e instanceof CatbusError) {
+      throw new CatbusError(e.code, `${e.message}（已入池 ${uuids.length}/${count} 套）`, { hint: e.hint, detail: { ...(e.detail as object), minted: uuids.length, uuids } })
+    }
+    throw e
   }
-  const saved = /"\[saved\]"?\s*(\S+\.json)/.exec(stdout)?.[1] ?? /\[saved\]\s*(\S+\.json)/.exec(stdout)?.[1] ?? ''
-  if (!saved) throw new CatbusError('UPSTREAM', '铸造脚本没有输出产物路径', { detail: { stdout: stdout.slice(-400) } })
-  const raw = JSON.parse(await readFile(saved, 'utf8')) as { identity?: Record<string, unknown> }
-  const data = mintedToSession(raw.identity ?? {})
-  if (!data.sk || !data.auth_token) {
-    throw new CatbusError('UPSTREAM', '铸造产物缺 sz_sk 或 JWT（模拟器冷启动可能没完成注册）', {
-      hint: '重试一次；反复失败时直接跑铸造脚本看事件流（events 字段）',
-      detail: { saved },
-    })
-  }
-  ctx.log.info(`铸造完成：uuid=${String(data.uuid)}，userId=${String((raw.identity?.jwt_payload as { userId?: unknown })?.userId ?? '?')}`)
-  return importIdentity(ctx, data, script)
+  return { minted: uuids.length, uuids }
 }
 
 /**
@@ -259,15 +424,27 @@ export async function authMint(ctx: HandlerContext): Promise<Account> {
  *   改载荷 ifaid 破坏 bssm 完整性（SK 变 + stoken 空）；封印算法在 GameVMP VM 内未闭合；
  * - 所以「轮换」的来源只能是已注册材料集合：本机设备池（auth import / auth mint 自动入池，
  *   每 import 一台设备的材料池里就多一套）。
- * 池里没有其他选择时报 USAGE，提示先 auth import（或 auth mint）其他设备的材料。
- * 轮换后：send_uuid 清掉（所选材料注册态自洽），重新 auth login 短信登录。
+ * 择优（2026-12-07 起）：health 为 ok 的才参与挑选——cooldown 中的设备（403「设备环境
+ * 异常」拉黑，静置 ~3 小时自愈）与 expired（缺 uuid/sz_sk）都跳过；可用的全部冷却时报
+ * USAGE，带最早的冷却剩余时间。池里没有其他选择时报 USAGE，提示先 auth import（或
+ * auth mint）其他设备的材料。轮换后：send_uuid 清掉（所选材料注册态自洽），重新 auth login 短信登录。
  */
 export async function authRotate(ctx: HandlerContext): Promise<Account> {
   const oldDevice = (ctx.credential.device ?? {}) as Record<string, unknown>
   const entries = await readPool()
-  // 挑一套 ≠ 当前 uuid 的：最新优先（轮换希望换到没被风控用过的）
-  const picked = [...entries].reverse().find((e) => e.device.uuid !== oldDevice.uuid)
+  await healExpiredCooldowns(entries)
+  // 挑一套 ≠ 当前 uuid 且健康的：最新优先（轮换希望换到没被风控用过的）
+  const picked = [...entries].reverse().find((e) => e.device.uuid !== oldDevice.uuid && entryHealth(e) === 'ok')
   if (!picked) {
+    // 全部在冷却中：报冷却剩余时间；其余情况提示入池
+    const others = entries.filter((e) => e.device.uuid !== oldDevice.uuid)
+    const cooling = others.filter((e) => entryHealth(e) === 'cooldown')
+    if (cooling.length) {
+      const soonest = Math.min(...cooling.map((e) => cooldownRemaining(e)))
+      throw new CatbusError('USAGE', `设备池里其他 ${cooling.length} 套设备都在 403「设备环境异常」冷却中（最早 ${fmtRemaining(soonest)} 后自愈）`, {
+        hint: '等冷却结束再 rotate（catbus dewu auth pool 看各设备状态），或铸造新设备入池：catbus dewu auth mint --count <N>',
+      })
+    }
     throw new CatbusError('USAGE', `设备池里没有可轮换的材料（池里 ${entries.length} 套${entries.length ? '，uuid 都与当前相同' : ''}）`, {
       hint: '轮换需要另一套已注册的设备材料：catbus dewu auth import <另一台设备的 session-live.json>（或 auth mint 铸造）入池后再 rotate。纯 Node 造不出新的注册态（sz_sk 下发封印未闭合），池是唯一来源',
     })
