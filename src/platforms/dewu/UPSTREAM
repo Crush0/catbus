@@ -295,3 +295,32 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+  M-MINT2 Phase 1 R10（2026-12-08，纯主机 unidbg，0 设备 0 网络 0 发码）：帧装配层闭合 + bssm 复核。
+  证据：/Users/ytc/Desktop/rea-work/dewu/extract/mint2r2/r10/（assemble-frame.mjs / verify-frames.mjs /
+  DERIVATION.md / bssm-recon.md）；UNIDBG.md「M-MINT2 Phase 1 第十轮取证」。
+
+    封印帧装配（帧格式层，纯 Node 可复现）：MAGIC(8 "4e687fb2dde25911") | 00 01 | sid(32 ASCII) |
+    counter(8 BE) | 身份区密文 | [8B 十进制长度字段] | nnTR 尾段（AES-128-ECB + PKCS#7）。8B 字段由
+    模块 pc=0xddf6c 用 sprintf("%08i", value) 插入：插入位置 off = 700 + ((帧长-8) % 100)，字段值
+    value = (帧长-8) - 尾段长度（= 50 + 身份区长度 = 尾段起点偏移）。assembleFrame(身份区密文, 尾段,
+    sid, counter) 与 5 组真机帧 + 2 组主机帧逐字节对拍 7/7 通过。
+
+    nnTR 尾段输入：0xadff0(明文, 明文长度, "nnTR6H4zPGvbzEPA", 16)；明文 = 尾段 n* 字段序列
+    （nifct/nect/zbct/senct/ttot/tdme2/tdo/nck1/nck2/tfho/tmh/tmho/nhv/tmk/tdbg/ndf2），AES-128-ECB +
+    PKCS#7（pad 值 = pad 数）；明文长度 runtime 变化（473→480 / 556→560）。尾段明文 = 设备/进程环境快照。
+
+    身份区补全：R7 的 CTR 输出（r14=2708B）之后还有 16B，由 CTR 尾块路径 0xb3b0c→0xb3b18(bl AES 核心
+    0xb3f98)→0xb3b40(eor) 写出（pc=0xb3b64，WriteHook 实证）⇒ 身份区 = AES-256-CTR(key,nonce) over
+    zlib(ctx) ‖ T16（T16 = 16B 明文尾块，来源未闭合，残余，属 cipher 层）。
+
+    bssm/smid 复核（维持旧判据）：真机 adi 上下文里 bssm==smid，格式 = 14 位时间戳 + 48 hex。同设备
+    3 次 bootstrap（3 个不同 sid、同 ~10 分钟窗）的 48hex 前 18B 锚逐字节恒等、仅末 6B 变化 ⇒ 锚不是
+    sid/counter/per-boot 上下文字段的函数；同设备 session 用另一枚持久值（时间戳 2026-05-09）；pm clear
+    后同一 sz_bssm 复现 ⇒ 锚在 App 数据之外。生成在 SDK native/VM 内（libszstone 与全部 classes*.dex
+    均无 bssm/smid 明文字符串，SZStone.getSmid(Context)→NCall.IL(293)）。⇒ bssm/smid 是设备/注册态锚定
+    值，不是 uuid×sz_sk×ifaid 的即时纯函数，纯 Node 造不出服务端认可的新 bssm（会话材料只含
+    uuid/sz_sk/ltk/dhw，不含 bssm）。
+
+    门槛更新：cipher（X25519→HKDF→AES-256-CTR + nnTR ECB）✅（R7–R9）、帧装配 ✅（R10）；
+    纯 Node 全链铸造的唯一剩余阻塞 = bssm 设备/注册态绑定（+ 尾段环境数据）。
