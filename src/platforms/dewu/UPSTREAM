@@ -295,3 +295,48 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+## 2026-12-08:设备核固化 + bssm 纯 Node 生成器(auth mint 去模拟器·续,R13)
+
+**背景**:`auth mint`(设备铸造)是「只需要 Node」的例外,需 python3/frida/模拟器(见 5.11)。
+其中 **bssm(石window/数美 smid)** 这一步此前判为「VM 内读设备指纹、造不出」。R12/R13 闭合了
+**算法** + **设备核固化**:bssm 生成本身**不再需要模拟器**(纯 Node 即可)。
+
+### 公式(定案,UNIDBG.md R12/R13)
+```
+bssm = ts14 + core36 + md5_hex(ts14 + core36).slice(10, 22)     // 62 字符
+  ts14   = 14 位本地时间戳 YYYYMMDDhhmmss(新鲜度锚,服务端查新鲜度)
+  core36 = <33hex 设备核> + 家族后缀
+           本地 "0a0"  → 尾 12 = 本地 md5,可离线生成(生产用这个)
+           服务端 "1a0" → 尾 12 由服务端签发,非本地 md5,离线造不出
+```
+对拍:真机帧 6/6、全量 556/559(3 未命中=已知伪造样本),逐字节相等(`extract/mint2r2/r13/verify-bssm.mjs`)。
+
+### 固化核(入代码)
+```
+DEWU_CORE_33HEX = 970244831fd73f4510cc8975848e72c200a0
+```
+= **模拟器镜像的设备指纹锚**(由 `SZStone.getSmid → NCall.IL(293)` 在 libGameVMP VM 内读设备指纹生成,
+静态不可见、unidbg 跑不出 → 只能靠**一次**模拟器取证固化)。**不变量**:跨天、`pm clear`、
+uuid(=android_id) spoof、model 伪装、sid/counter/时间窗恒等;不是 `serialno/android_id/model/...` 的
+直接 md5/sha1/sha256(0 命中)。来源与生成条件见 `extract/mint2r2/r13/CORE-PROVENANCE.md` +
+`EMU-SNAPSHOT.txt`;换镜像/换真机需重做一次固化取证。
+
+### 为什么固化核对**整个设备池**通用(R13 真机实证)
+`auth mint` 在同一模拟器镜像上只 spoof `android_id = uuid`(Java 层),**设备核不变**;本轮 headless
+mint(spoof 新 uuid → 新游客注册 → 落 `sz_sk`)实测落盘 `sz_smid` 的本地核 == 固化核、tail == md5 逐字节 ✔。
+⇒ 池内任意 `(uuid×sz_sk)` 的新鲜**本地** bssm 都可用纯 Node 现造。
+
+### 生产代码
+- `src/platforms/dewu/app/bssm.ts` —— `makeBssm(ts14, core33hex?)` / `freshBssm(now?)` /
+  `verifyBssm` / `splitBssm` + 固化核常量 `DEWU_CORE_33HEX`(纯 Node,`node:crypto`,零依赖)。
+  **只新增,不改现有 mint/rotate 逻辑**。
+- 未接线的场景:当前 `shumeiid` 头用的还是导入/mint 时从设备读回的 `shumeiid`;本生成器用于需要
+  **新鲜本地 bssm** 时按当前时钟现造。
+
+### 仍缺(零设备铸造新注册对的剩余门槛,与本文件 5.11/5.12 一致)
+1. `nnTR` 尾段明文 = 设备/进程**环境快照**(运行字段,纯算法造不出);
+2. `1a0` 服务端家族 bssm(联网后服务端签发);
+3. 封印帧上传所需的真实 `pbS/ns` 握手回合(X25519,服务端产)。
+另:VM 内**具体读了哪些指纹字段**仍不可见(frida 轻钩只到框架属性层;过重的钩触发 dewu LDP 静默自保);
+`r13/CORE-PROVENANCE.md` §4 如实记录。
