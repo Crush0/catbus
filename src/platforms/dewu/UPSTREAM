@@ -295,3 +295,35 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+## 2026-12-08 M-MINT2 封印 cipher 层闭合（纯主机 unidbg 逆向，R7–R11）
+
+author: catbus worker「得物封印密钥主攻」；证据链全文见 `/Users/ytc/Desktop/rea-work/dewu/UNIDBG.md`
+（「M-MINT2 全程总定案」+ 第七～十一轮节），产物 `extract/mint2r2/r7..r11/`。**纯主机 unidbg
+（unicorn2 后端），0 设备 / 0 网络 / 0 发码 / 0 设备篡改**。此节只记 cipher/装配层，取代旧记
+「封印算法在 GameVMP VM 内未闭合」中属 cipher 的部分。
+
+1. **握手 KEX = 标准 X25519（R9）**：`pb = X25519(sk,9)`、`x = X25519(sk,pbS)`、`A = nc`（客户端
+   nonce）；`K′ = A‖ns`、`PRK = HMAC-SHA256(K′, x)`；
+   `KEY(c2s) = HKDF-Expand-SHA256(PRK,"fp-v1/key/c2s",32)`、
+   `NONCE(c2s) = HKDF-Expand-SHA256(PRK,"fp-v1/nonce/c2s",32)`（`/s2c` 同理）。
+   客户端可自选 `sk`/`nc`，纯 Node 可全链复现（`r9/verify-full.mjs`）。
+
+2. **身份区 = 标准 AES-256-GCM（R11 定案，★）**：不再写作「CTR + 神秘 16B 明文块」。整段为
+   `AES-256-GCM(KEY, IV, AAD, 明文=zlib(序列化 adi 上下文)) = 密文(N) ‖ 认证标签(16)`：
+   - `IV = NONCE(c2s)[0:4] ‖ 00000000 ‖ u32(counter)`（12B；随 frame counter 变）；
+   - `AAD = "1|<sid 32hex>|<counter>"`（36B ASCII；首字段常量 1）；
+   - 标签 = `GHASH_H(AAD‖密文) ⊕ E_K(J0)`，`H = E_K(0^128)`、`J0 = IV‖00000001`。
+   尾部那 16B（旧记「T16」）**就是 AEAD tag，不是明文**；纯 Node `aes-256-gcm`（`setAAD`）即可
+   逐字节复现（`r11/verify-gcm.mjs`，含真机 P 回放帧与 counter=2 帧）。R7 的「CTR」判定只在密文段
+   成立（GCM 密文段本就等于 CTR 密钥流）。
+
+3. **帧装配层 = 纯 Node 契约（R10）**：帧 = `MAGIC(4e687fb2dde25911) | 00 01 | sid(32 ASCII) |
+   counter(8 BE) | 身份区(密文‖标签) | 8B ASCII 长度字段 | nnTR 尾段`；8B 字段 = `sprintf("%08i",
+   帧长-8-尾段长)`，插在 `700+(帧长-8)%100`。尾段 = AES-128-ECB(key `nnTR6H4zPGvbzEPA`) + PKCS#7。
+   5 组真机帧 + 2 组主机帧逐字节对拍通过（`r10/assemble-frame.mjs`/`verify-frames.mjs`）。
+
+4. **残余（非 cipher 层，纯 Node 铸造的真正阻塞）**：`bssm/smid` 服务端设备/注册态绑定值（生成在
+   SDK native/VM 内，静态不可见、纯 Node 造不出，见 `extract/mint2r2/r10/bssm-recon.md`）；
+   nnTR 尾段的设备/进程环境快照字段。cipher（X25519 → HKDF → AES-256-GCM）、帧装配、T16 均已闭合。
+   边界：真机会话帧（Bb/Bc/Bd）未含握手 KEY（捕获无 pbS/ns），本轮逐字节复现仅在主机帧上完成。
