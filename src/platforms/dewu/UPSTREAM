@@ -295,3 +295,21 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+2026-12-09 M-MINT2 R16（/call body 前缀解构，离线 + 联网验证；catbus worker，见 rea-work
+extract/mint2r2/r16/）：真机 `POST /call`（dav.dewu.com，体为 base64url(二进制)）只有两种 body
+形态，**不存在「dyncp 上下文前缀 + 帧」的拼接**；round12 记的「dyncp 3969B adi\x1c 上下文」实为
+`dynse` 的**明文入参**（3945B、138 字段、`adi\x1c…`），wire body 里它是**身份区密文**（明文 adi 命中 0/12）。
+  - **会话态 body = `dynse` 输出 = 内层帧**：`MAGIC(4e687fb2dde25911,8)|0001(2)|sid(32 ASCII)|
+    counter(8 BE)|身份区(3092–3114)|nnTR 尾段(560)`（header 50B）——R15 复现的形态无误。
+  - **bootstrap body = 外层封印**：`大写hex(16B)=32 字符 | 小写 hex 串(L≈21–36) | 身份区(2699–2788)
+    | nnTR 尾段(544)`，**无 MAGIC / 无 sid / 无 counter**——R15 的 boot 帧误用内层帧形态（R16 修正点）。
+  - nnTR 尾段（AES-128-ECB `nnTR6H4zPGvbzEPA`）：会话态 16 字段含 `tndf2`；bootstrap 外层封印 15 字段无 `tndf2`。
+  - 联网判读（≤10 帧，无 401/403/460）：自制外层封印（身份区用会话 GCM）→ `stoken`/`sm` 空；
+    **原样重放正宗真机 bootstrap seal（call-10124.body）→ `{"c":"10000","stoken":"BQBrGPyzaUov…"(非空),
+    "sm":"20261125131646a06eef…"(非空)}`**（`sm`=封印内嵌 bssm，陈旧 ts 也被接受）。
+    ⇒ **服务端按外层 seal 的身份区内容判注册/sync，不是看 header 形态**；
+    注册/sync 门槛 = **外层 seal 身份区算法**（设备封印，位于 `dynse` 之前，非固定-key 块密码，未闭合）
+    + 16B token 取值（C 级未闭合）——拿到它即可纯 Node 造出被服务端接受的 bootstrap seal。
+    会话道响应仍 **282B≠真机 660B**（注册/sync 未由纯 Node 推进）。
+  红线：0 发码 / 0 mint / 0 rotate / 0 取件 / 设备池只读 / 无 frida 无设备；每帧完整落盘于 r16/records/。
