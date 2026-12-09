@@ -295,3 +295,54 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+## 2026-12-09:nnTR 尾段 16 个 n* 环境字段判定（R14，纯主机离线）
+
+来源:catbus 逆向「得物封印链」第十四轮(`/Users/ytc/Desktop/rea-work/dewu/UNIDBG.md` 第十四轮节,
+产物 `extract/mint2r2/r14/`)。**纯主机离线,0 网络 / 0 设备 / 0 发码**,只解归档帧,不新采。
+
+方法:nnTR 尾段 = AES-128-ECB(`nnTR6H4zPGvbzEPA`)+PKCS#7(R10 定案);样本池 24 组去重帧
+= 真机 11(`tdme2=M610BD` 取证带 frida)+ 主机 unidbg 13(`tdme2=Nexus 5X`),跨时间/跨 uuid/跨会话。
+逐字段解出归集「字段 × 样本」矩阵(`r14/field-matrix.tsv`)。
+
+字段清单(16,出现顺序;R10 文字里的 `ndf2` 实际字段名是 `tndf2`):
+`nifct nect zbct senct ttot tdme2 tdo nck1 nck2 tfho tmh tmho nhv tmk tdbg tndf2`
+
+逐字段类型/稳定性/来源/级别(`r14/classification.tsv`):
+  nifct/nect/zbct  ASCII 小整数,三值恒等 = dynse 调用序号(规范帧 = 头 8B counter,18/24 一致)  A
+  senct            单字符枚举 0/1(会话状态标志,语义未闭合)                                A
+  ttot             13 位毫秒时间戳(boot/sess 同值 = 会话起始)                              A
+  tdme2            机型字符串(Build.MODEL / ro.product.model;真机 M610BD / 主机 Nexus 5X)  B
+  tdo              系统版本字符串(Build.VERSION.RELEASE;真机 17 / 主机 6.0)                B
+  nck1/nck2        18 位 [0-9A-Za-z] 随机 nonce,每帧换                                          A
+  tfho             `|`/`,` hex 列表,真机与主机逐字节同值 ⇒ 模块内常量,可硬编码                   A
+  tmh              frida memfd 段起点(maps 探测;真机 10000000 / 主机空)                        C
+  tmho             同上,路径&权限(真机 /memfd:frida-agent-64.so&r-xp / 主机空)                C
+  nhv              dotted-hex6 + UUIDv4,每帧随机(unidbg 下 PRNG 确定⇒恒定;6B 前缀构成未闭合)  A
+  tmk              字面量 "00",恒定                                                            A
+  tdbg             进程 /proc/<pid>/status 片段(State/TracerPid;真机有串 / 主机 ,,)            C
+  tndf2            6 个环境探测整数(真机 1,1,{2,0,1|1,1,0},N / 主机 0,0,0,0,0,N)               C
+
+分级结论:**A 级 10 + B 级 2 + C 级 4 ⇒ nnTR 门槛未完全闭合。**
+- A(可造,纯格式校验):nifct nect zbct senct ttot nck1 nck2 tfho tmk nhv
+- B(设备绑定,池环境可推导):tdme2 = 池 `Build.MODEL`;tdo = 池 `VERSION.RELEASE`
+- C(真机运行时快照,纯造不可,需采样):tmh tmho tdbg tndf2
+
+真机 vs 模拟器差异表(服务端若做环境一致性校验,坎在这里):
+  device-tell:tdme2(M610BD vs Nexus 5X)、tdo(17 vs 6.0)
+  env-tell:tdbg(真机进程串 vs `,,`)、tndf2(真机非 0 前 5 位 vs 主机全 0)
+  harness-tell(frida):tmh/tmho(真机取证带 frida ⇒ 非空 / 主机空)
+  无差异:tfho/tmk(真机=主机同值);nck/nhv/nifct/senct/ttot 同域
+  含义:直接暴露「模拟器/非真机」= tdme2/tdo/tdbg/tndf2;暴露「带 frida」= tmh/tmho
+  ——`auth mint` 用 frida 伪造 android_id,mint 帧可能自带 frida 指纹(tmh/tmho),
+  若服务端识别 frida-agent 即判被调试,需在联网验证轮单测。
+
+最小采样集(留给未来采样/联网验证轮):
+  1) 目标池环境 1 帧 nnTR 尾段明文 → 固定 B 级 tdme2/tdo 精确串 + C 级 tdbg/tndf2 池内形态
+  2) 同环境 1 次「无 frida」运行的尾段 → 确认 tmh/tmho 干净值 = 空
+  3) boot + sess 成对,看 senct 与 tndf2 中段是否随会话 tier 变
+
+关系:与 R10「尾段 = 设备/进程环境快照」一致,本轮把快照拆成 A/B/C 三类并落可造边界;
+与 R12/R13「bssm 固化核(池通用)」不冲突——核(服务端注册态锚)与尾巴(客户端环境快照)是
+两个独立门槛,本轮 4 个 C 级字段是**尾巴侧**剩余门槛。未闭合:nhv 6B 前缀构成、tndf2/senct
+语义、tmh/tmho 干净值(真机帧均带 frida,按 maps 语义推断为空)。
