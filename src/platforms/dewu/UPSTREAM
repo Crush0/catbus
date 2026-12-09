@@ -295,3 +295,23 @@ role: 等同 xhs 之于 Spider_XHS——得物 6.4.5 (Android) 的上游对拍�
       行为不变（落当前账号）；
     - auth pool：只读本地文件，列出 uuid 前 8 位 / health / 冷却剩余 / 入池时间 / current。
     无主动探测请求：设备是否已自愈只在读时判断。
+
+  封印帧联网验证轮（2026-12-09，主人授权；范围 = 封印帧链路验证，仅取证，不改本仓库生产代码）：
+    把「纯 Node 构造的完全体帧」打到真实 dav.dewu.com，判定服务端是否接受。装置 = 真实握手
+    POST /api/v1/app/da/ka（{"v":1,"pb":b64url(pb),"nc":b64url(nc)}，**必须 base64url 保留 '='**，
+    标准 base64 会得 {"c":1}）→ KEY/NONCE = HKDF-SHA256(HMAC-SHA256(nc‖ns, X25519(sk,pbS))，
+    "fp-v1/{key,nonce}/c2s") → 身份区 AES-256-GCM(KEY, "1|<sid>|<ctr>"，zlib(ctx)) → 装配（R10）
+    → nnTR 尾段 AES-128-ECB("nnTR6H4zPGvbzEPA")+PKCS#7（真机形态 16 字段，tmh/tmho 空）。
+    取证脚本与记录在 rea-work/extract/mint2r2/r15/（lib.mjs / r15.mjs / verify.mjs / records/）。
+    结论（6 帧，全 HTTP 200 / c:"10000"，无 401/403/460）：
+      - **真实 pbS/ns 握手回合闭合**（/da/ka c:0，纯 Node 接进 HKDF）——握手门槛过；
+      - 服务端在各帧响应里回填**本帧 sid/counter** ⇒ DYN 帧格式/传输被接受——传输门槛过（推论）；
+      - 但响应「缩水」：bootstrap 道 `stoken`/`sm` 恒空（对比 R15 重放真机 seal 得非空），
+        session 道回 282B（真机抓包 660B dynop）；且响应对身份区 ctx 内容不敏感
+        （r14 ctx / fresh ctx / 把 bssm+sk 重皮成 app-device.json 已注册 material 都同形，
+        `k` 只随 sid 变）⇒ **服务端注册/sync 路径未被满足**，bssm 服务端绑定与 nnTR 环境一致性
+        **未取得正证据**（无判错，亦无通过）。
+      - 残余主假设：真机 /call body 疑为「dyncp 上下文 + 帧」（M-MINT round12：body 含 dyncp 3969B）；
+        本轮 body 只放了帧。注册型 bootstrap 走「64hex 前缀」seal（另一种格式），与本轮 DYN 帧不同。
+      - 纪律：0 发码 / 0 mint / 0 rotate / 0 取件 / 设备池只读 / 无 frida / 无设备；
+        未放任何异常信号帧（每帧「完全体」，真机形态 ctx + 尾段）。
